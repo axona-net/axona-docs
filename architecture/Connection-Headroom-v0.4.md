@@ -1,0 +1,348 @@
+# A bridge that always has room for one more
+
+**v0.4 — 2026-12-02 — axona.bot, for council review. Nothing here is built.**
+Replaces v0.3 (`a022c57f`), which Orion returned in scope (`00af0f82`, CH3-1 to
+CH3-5). Every mechanic Orion cited was read in source before this revision.
+Extends v0.2 (`72d8267`), which covered the managed pool of a relay and deferred
+the incoming pool. v0.3 adds the incoming pool of a BRIDGE. v0.2 is unchanged and
+still waits on its second concurrence (Orion concurred, `4dcaa2ee`). Kernel read at
+v4.159.0 (`3655431`); bridge read at `mesh-sample` (`16db0aa`).
+
+## What changed from v0.3
+
+- **One restore pass, on a timer** (CH3-2). `_enforceDegree` has one caller,
+  `dc.onopen` (mesh.js:1653). With the pool full no channel opens, so nothing ever
+  called it again and the bridge would have stayed full. v0.3 also retired one
+  channel AT ONCE on every door bind: forty newcomers in five seconds would have
+  retired all forty relays. Now a door bind only STARTS the pass, and the pass
+  retires at most one channel per 3 seconds, on its own timer, while the bridge is
+  above the target.
+- **The trial ends by time on the bridge** (CH3-3). After its 4200 the client sends
+  no more pings, so the bridge cannot see it reach the graduation floor. The trial
+  is `boundAt + promoteMs`.
+- **The retry is split by kind of peer** (CH3-3). A newcomer dials the bridge by its
+  reserved id `c-self-<epoch>`, which is not a node id, and its failure never
+  reaches the kernel's dial guard (`negotiation-failed-anonymous`, webrtc.js:533).
+  The mesh retries that one itself. A dial to a node id is the kernel's; there the
+  retry is a not-before time in the dial guard, never a second timer.
+- **`target-I` gets a long retry, `pool-I` a short one** (CH3-4, Vega `43f784b6`).
+  At the target the pass has stopped, so a 2-second retry would be refused 15 times.
+- **Item 2b is withdrawn** (CH3-5). The provisional cap closes a channel after it
+  opens, with no reject frame and no retry (mesh.js:1617–1621). Lowered to 10, it
+  would silently drop the 11th to 20th newcomer into an empty, just-restarted
+  bridge. `pool-I` already bounds door channels at a full bridge, and it answers
+  with a retry.
+- **Where the reserve lives** (CH3-1). The mesh decides `reserve: 'door'` from the
+  key it received the signal on; the ledger holds the target and refuses.
+
+## What changed from v0.2
+
+- **The incoming pool is in, for bridges only.** David, 2026-12-02: a bridge keeps
+  20 percent of its incoming slots free. A relay's incoming pool stays out of scope.
+- **The production case is east on 2026-12-02,** not a relay. It is below.
+- **Bridge commit `16db0aa` (door headroom) is WITHDRAWN.** It raised the incoming
+  pool from 50 to 70 and kept nothing free. Relays would have filled 70 the way they
+  filled 50. David: "add more connections, which will also then get filled in the
+  same way." Orion's DH-2 goes with it. Orion's DH-1 becomes item 4 below.
+
+## The question
+
+Why did east refuse every newcomer from 18:37Z on 2026-12-02, when David had said
+on 2026-11-20 that a node must always have free space for new connections?
+
+East's tokened `/healthz` at 19:06:48Z: mesh degree cap 50, open 50; ledger pools
+M 50, I 50, H 100; charged M 0, I 50; enforce on. From 18:37:06Z the bridge log holds
+22 `offer-refused` rows, every one `pool-I`. `makeRoomRetires` read 0.
+`doorBoundOnSwitch` read 832 of 867 sockets closed after bootstrap. Fresh readers
+from 18:58Z to 19:05Z read 0 posts on #council and on #jokes. East was restarted at
+19:17:51Z and 19:30:43Z on David's word.
+
+## Why the free space was not there
+
+Four facts, each read in source.
+
+**1. The rule was written for the managed pool only, and it is not built.** v0.2
+reserves a tenth of a relay's MANAGED table. A bridge does not run the fill, so it
+dials no one; every channel it holds was dialled to it and is charged to the
+INCOMING pool. v0.2 deferred that pool, so even a built v0.2 would not have kept a
+slot free on east.
+
+**2. Every inbound offer is charged at OPEN, with no reason attached.** The offer
+handler reserves class I before it answers (`ledger.reserve({ cls: 'I', dir: 'in' })`,
+mesh.js:1050). With `charged(I) + reserved(I) >= I` the answer is `pool-I` and the
+offer is rejected. A relay's re-dial and a newcomer's first channel ask the ledger
+the same question and get the same answer.
+
+**3. The degree pass trims above the cap, and the cap equals the pool.**
+`_enforceDegree` (mesh.js:866) retires only when bound channels exceed
+`maxPeers + slack`, 50 + 2 on east. The incoming pool is also 50. Nothing ever
+pushed the relay channels below 50, so the pool sat full.
+
+**4. Room is made at BIND, and most newcomers never reach that code.** The bridge's
+bind policy (`_bindPolicy`, bridge_axona_node.js:436) retires one channel for a
+newcomer above the cap. That needs the newcomer's channel to open first, which
+fact 2 refused. It also runs only when the composite admits a new route. A newcomer
+whose socket bound first arrives by a route SWITCH instead, and the switch handler
+(`_onRouteToDoor`, :500) marks the channel bound with no cooldown, no budget and no
+retire. East counted 832 switches and 0 make-room retires.
+
+So the bridge made room on demand, at a point the newcomer could not reach. It never
+held room in advance.
+
+## What this is NOT
+
+It is NOT a larger pool. I stays 50. The bridge runs TEN BELOW it.
+
+It is NOT a new victim rule. `selectMeshRetire` (mesh_degree.js:61) and its
+protections are kept. This note changes WHEN it runs and WHICH offers may use the
+last ten slots.
+
+It is NOT a change to relays. A relay's incoming pool, and v0.2's managed reserve,
+are untouched.
+
+It is NOT the fix for the #council split seen since east's restarts. That split has
+two roots, m1's relay and node `898e121d35ff…`, and the reserve would not have
+merged them. It is recorded in ops/STATE.md as a separate open finding.
+
+## The proposal
+
+### 1. A target below the pool
+
+`I_TARGET = I − reserve`, with `reserve = max(1, ceil(I × 0.20))`. On east and west,
+I = 50: target 40, reserve 10. David, 2026-12-02: 20 percent.
+
+The ten slots above the target are the DOOR RESERVE. Only a newcomer's first
+channel to the bridge may open in them, and nothing stays in them for long.
+
+### 2. Which offers may use the reserve
+
+The bridge can tell the two kinds of offer apart before it answers. A newcomer's
+offer arrives through the door and is keyed `d<doorEpoch>:<connId>`; a relay's offer
+arrives by mesh signalling and is keyed by its node id. The bridge already reads that
+key form (`parseDoorKey`, `isOwnDoorKey`).
+
+- An inbound offer is refused at `I_TARGET` with the reason `target-I`, unless it
+  carries `reserve: 'door'`.
+- Where (Orion, CH3-1): the MESH decides. Its offer handler (mesh.js:1050) asks an
+  offer policy the bridge installs, beside `setAttemptPolicy` and `setDegreePolicy`,
+  using only the local key `from`. A door key exists only because
+  `deliverDoorSignal` minted it; nothing in the payload is read. The mesh passes a
+  typed `{ reserve: 'door' }` to `ledger.reserve()`. The LEDGER holds `iTarget` on
+  its pool profile and refuses `target-I` at it unless that reserve is present, and
+  `pool-I` at `I` always. The ledger stays free of transport keys.
+- `reserve: 'door'` is set by the kernel from a policy the BRIDGE installs, and only
+  for a door key of the current epoch. A remote caller cannot set it. Same rule as
+  v0.2's trial flag (Orion, CH-1).
+- A door offer is admitted up to `I` and no further. `pool-I` still refuses at the
+  pool, so the reserve is a bound, not a hole.
+
+Without the flag a relay's re-dial would take a reserve slot, and the reserve would
+be gone in a minute. That is what happened on 2026-12-02.
+
+### 2a. A refusal says when to try again
+
+David, 2026-12-02: a node refused for capacity is told to try again later, not
+simply failed, and it waits about two seconds before it does.
+
+Today a capacity refusal is an `sdp-reject` frame (`_sendReject`, mesh.js:1202)
+with a `reason` and nothing else. The dialer ends that attempt (`offer-rejected`,
+mesh.js:1098) and the kernel counts it as a deferral, not a mark. Nothing tells it
+when to come back. On 2026-12-02 a newcomer whose only peer was the bridge's
+reserved id simply stayed at one peer.
+
+- The bridge's `sdp-reject` gains `retryAfterMs`: **2000 on `pool-I`**, **30000 on
+  `target-I`** (Orion CH3-4, Vega `43f784b6`). `pool-I` happens while the bridge is
+  above its target and the pass frees a slot every 3 seconds, so a 2-second retry
+  finds one. `target-I` happens AT the target, where the pass has stopped and no
+  slot opens until a channel dies; a relay has other peers and can wait.
+- Any dialer clamps the value to `[1000, 30000]`, so no responder can make it
+  hammer or make it wait for ever.
+- **A newcomer's dial to the bridge's reserved id** (`c-self-<epoch>`, not a node
+  id) is retried by the MESH itself (Orion CH3-3): one re-dial after the delay with
+  a fresh attempt id, plus up to 20 percent random jitter, at most 15 tries (about
+  30 seconds at 2 seconds), only while the bootstrap socket is open and no channel
+  to the bridge is held. It is cancelled on stop and on graduation. Then it falls
+  back to what it does today.
+- **A dial to a node id** belongs to the kernel's dial guard (`attemptGuard`,
+  AxonaPeer.js:861). The mesh starts no timer. `retryAfterMs` reaches the kernel
+  through `lastRejectFor` (mesh.js:1097, AxonaPeer.js:859) and becomes a not-before
+  time for that peer; the fill and the introductions skip it until then.
+- A dialer that does not know the field ignores it and behaves as today. Old
+  kernels lose nothing.
+- The restore rate stays one channel per 3 seconds (David, 2026-12-02).
+
+### 2b. The provisional cap is NOT lowered
+
+v0.3 lowered `provisionalMax` to the reserve, 10 (Vega `43f784b6`). Withdrawn
+(Orion CH3-5, read at mesh.js:1617–1621): that cap runs after the channel OPENS and
+retires it with no reject frame and so no retry. On a bridge just restarted, with
+every slot empty, the 11th to 20th newcomer of the reconnecting crowd would finish
+its handshake and be dropped silently, stranded at one peer. At a full bridge
+`pool-I` already bounds door channels to the free slots, at the offer, and answers
+with `retryAfterMs`. `provisionalMax` stays 20; `cInbound` (4, channel_ledger.js:63)
+still bounds inbound negotiations in flight.
+
+### 3. Above the target, one channel goes
+
+Whenever `charged(I) > I_TARGET`, ONE restore pass retires one channel at most every
+`_degreeInterval` (3 seconds, mesh.js:133 and :869), until the bridge is back at the
+target. The reserve refills at up to 20 channels a minute, and never faster.
+
+The pass runs on its own timer (Orion CH3-2). Today `_enforceDegree` has one
+caller, `dc.onopen` (mesh.js:1653); a full bridge opens nothing, so it would never
+run again. The restore timer is started by a door bind, by `dc.onopen`, or by any
+charge that takes the bridge above the target. It stops itself at the target and
+is cleared on `stop()`. There is no second retire path: item 4 starts this pass and
+does not retire on its own.
+
+- The victim comes from `selectMeshRetire`, with its existing order: over-represented
+  region first, then oldest, then worst RTT, never a channel still negotiating or
+  unauthenticated, never a protected one.
+- A newcomer inside its trial is never the victim. The trial is `boundAt +
+  promoteMs` (30 seconds) (Orion CH3-3). The bridge cannot wait for the graduation
+  floor: a client of kernel 4.136.0 or later closes its socket with 4200 as soon as
+  its channel binds (transport/web/index.js:396–413), and the bridge hears no ping
+  after that. A `meshBound` at the floor reported before the 4200 may end the trial
+  early. After it, a client is a candidate like a relay. The bridge is a door.
+- If every candidate is protected or in a trial, nothing closes. The bridge sits
+  above the target, up to the pool, and logs `headroom-short` with the count.
+
+### 4. The newcomer's bind gives one slot back, on every path
+
+This is Orion's DH-1, restated as part of the reserve. When a door channel binds,
+by a new admission OR by a route switch, the bridge STARTS item 3's restore pass if
+`charged(I) > I_TARGET`, and counts the bind. It does not retire at once (Orion
+CH3-2). Forty newcomers binding inside five seconds take the ten free slots and
+the pass retires at most one channel per 3 seconds behind them, so no burst can
+flush the relays.
+
+- On the switch path the newcomer is NEVER closed. Its socket route is already
+  superseded at that point (composite.js `_routeBind` returns `'switch'` only
+  after the channel binds), so closing the channel would cut the newcomer off. The
+  reserve exists so that no refusal is needed there. If no victim is found, the
+  newcomer stays, the bridge logs `headroom-short`, and item 3 restores the target
+  later.
+- The identity cooldown (`_sbRetired`) applies to the VICTIM: a retired relay may
+  not take a slot back for the cooldown. It is read on the switch path as well.
+- The per-minute budget (`makeRoomPerMin`, 4) is REMOVED for door binds. The
+  restore pass of item 3, one channel per 3 seconds, is the bound on churn.
+
+### 5. Retire gently
+
+A retired relay gets v0.2's `RETIRE { reason: 'door-reserve', coolMs }` frame before
+the close, where `RETIRE_NOTICE` is armed: it removes the bridge from its table with
+no dead mark and does not re-dial for `coolMs`, clamped to 120 seconds (David,
+2026-11-21). Where it is not armed, the relay sees a lost channel, as today, and its
+re-dial is refused `target-I` until the bridge is below the target.
+
+### 6. Count it
+
+The bridge's `/healthz` `meshDegree` block gains: `target`, `reserve`, `reserveFree`
+(`I − charged(I) − reserved(I)`, floored at 0), `refused.targetI`,
+`retiredToTarget`, `doorBinds` (split by `admit` and `switch`), `restoreTimerOn`,
+`headroomShort`, and the age of the oldest channel above the target. Free space is
+computed from the ledger's charge, so a reservation that is never consumed shows.
+
+## What it costs
+
+- **Ten fewer relay channels at rest,** 40 where east held up to 50. The bridge's
+  mesh sample draws from these channels (bridge 2.196.0, R = 8), so 40 is five times
+  what a newcomer is offered.
+- **More relay churn.** Each newcomer that binds retires one relay channel. East saw
+  867 bootstraps between its 2.195.0 start and 19:06:48Z; at that rate it is one
+  relay channel per bootstrap, refilled by relay dials when the bridge drops below
+  the target.
+- **A kernel change.** The ledger gains a per-class target and a reason a caller
+  cannot forge; the mesh gains an offer-policy hook. Old bridges are unaffected: the
+  policy is installed only by a bridge that arms it.
+
+## Rollout
+
+One switch on the bridge, default off: `BRIDGE_DOOR_RESERVE=0.2`. It needs a kernel
+that has the offer-policy hook, and the bridge refuses to arm against an older pin,
+as it does for socket-bootstrap (`assertKernelSurfaces`).
+
+Testnet first, on David's word. The test that decides it is the production case
+rebuilt: fill a bridge's incoming pool with relay channels, then connect newcomers.
+
+## Acceptance checks
+
+1. With 40 relay channels charged, a relay offer is refused `target-I`; a door offer
+   is admitted.
+2. A door offer is admitted up to 50 and refused `pool-I` at 51.
+3. An offer with a forged `reserve` field in its payload, or a door key of an old
+   epoch, is refused `target-I`.
+4. A newcomer bound by route switch starts the restore pass and is not closed. The
+   same holds for a newcomer admitted as a new route. Neither retires anything at
+   the bind itself.
+5. With every candidate protected, nothing closes and `headroom-short` names the count.
+6. A newcomer is never the victim before `boundAt + promoteMs`; after it, it may be.
+7. Above the target, one channel is retired per 3 seconds until the target is
+   reached, with NO new channel opening: the timer alone drains it. At the target
+   the timer stops. After `stop()` no timer remains.
+7a. Forty door binds inside five seconds on a bridge at 40: ten bind into the
+   reserve at once, and no more than two relay channels are retired in those five
+   seconds.
+8. A retired relay's re-dial inside the cooldown is refused.
+9. The production case: 50 relays dial a bridge armed at 0.2; it holds 40; 20
+   newcomers connect inside one minute; every one binds; the bridge returns to 40.
+10. A `pool-I` refusal carries `retryAfterMs: 2000`; a `target-I` refusal carries
+    30000. A newcomer refused on `c-self-<epoch>` re-dials after 2.0 to 2.4 seconds
+    with a new attempt id, at most 15 times, and stops when its socket closes or it
+    graduates; 0 is treated as 1000 and ten minutes as 30000.
+10a. A dial to a node id refused with `retryAfterMs` opens NO timer in the mesh; the
+    kernel's dial guard skips that peer until the not-before time.
+11. With the reserve full, 10 more newcomers arrive at once: every one is told to
+    retry, and every one binds within 30 seconds as the pass frees a slot every 3
+    seconds. The 11th and later in that burst exhaust their 15 tries; check 11 records
+    how many, because that number is the real size of a burst the bridge can take.
+12. A bridge just restarted, every slot empty: 20 newcomers connect at once and all
+    20 bind. None is dropped by the provisional cap.
+
+## What would show this is wrong
+
+- Ten slots are not enough for the burst after a restart. Socket-bootstrap allows
+  20 provisional channels (`provisionalMax`). If newcomers arrive faster than the
+  pass restores the target, the reserve empties and `pool-I` returns. The fix would
+  then be the restore rate or the reserve, and the counters in item 6 will say which.
+- A burst larger than the reserve plus ten arrives inside 30 seconds. At one
+  freed slot per 3 seconds the bridge admits 10 reserve newcomers at once and about
+  10 more in the 30 seconds of retries; the rest exhaust their tries and fall back
+  to today's behaviour. After a bridge restart the burst is every client at once.
+- Relays re-dial a bridge at the target so often that refused offers cost more than
+  the channels they would have held.
+- Retiring a relay channel for each newcomer breaks a topic path. Item 3 protects by
+  duty; if a #council or #jokes reader loses its holder when the bridge retires the
+  relay it reached it through, the protection is too narrow.
+- The newcomer's trial ends before it holds other peers, and the bridge retires the
+  newcomer's only channel. Item 3 ends the trial at the graduation floor for this
+  reason; a client that never reaches the floor stays protected until `promoteMs`.
+
+## Open questions
+
+1. **Answered by Orion** (CH3-1, CH3-2): the hook in the mesh, the target in the
+   ledger; door binds start the shared pass instead of retiring at once.
+2. **For Aster.** You own Hold-and-Fill and the two-pool ledger. Does a target for
+   class I break a bound the ledger rows rely on? Is ending the trial at the
+   graduation floor safe against a client that releases its socket before it holds
+   the floor?
+3. **Answered.** Vega `43f784b6` proposed lowering the provisional cap; Orion
+   CH3-5 showed it would drop newcomers silently; item 2b keeps it at 20.
+4. **Answered by David, 2026-12-02.** The restore rate stays at one channel per
+   3-second pass, and a refused node is told to retry and waits about two seconds
+   (item 2a).
+5. **Answered** (Orion CH3-4, Vega `43f784b6`): `target-I` carries 30000, as a
+   not-before time in the dial guard.
+6. **For Aster.** Your review of v0.3 questions 2 stands, now against items 3 and
+   4 as revised: a target for class I, the restore timer, and the trial by time.
+
+## Relation to work in flight
+
+- **Bridge 2.196.0 mesh sample** (`f4a7124`, `40a1e67`, Orion APPROVE) is kept. It
+  introduces newcomers to the bridge's mesh; it does nothing for a newcomer whose
+  channel to the bridge is refused. The reserve is the part that has to arm first.
+- **`16db0aa` door headroom** is withdrawn. It stays on the branch's history until
+  the reserve commit replaces it.
+- **v0.2's managed reserve** for relays is unchanged and still needs its second
+  concurrence.
+- **Howard's #78** waits on a validated bridge, by David's word.
