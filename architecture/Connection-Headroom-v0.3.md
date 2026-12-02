@@ -1,7 +1,8 @@
 # A bridge that always has room for one more
 
 **v0.3 — 2026-12-02 — axona.bot, for council review. Nothing here is built.**
-Revised the same day with David's answer on retries (item 2a, checks 10 and 11).
+Revised the same day with David's answer on retries (item 2a, checks 10 and 11)
+and Vega's provisional cap (item 2b).
 Extends v0.2 (`72d8267`), which covered the managed pool of a relay and deferred
 the incoming pool. v0.3 adds the incoming pool of a BRIDGE. v0.2 is unchanged and
 still waits on its second concurrence (Orion concurred, `4dcaa2ee`). Kernel read at
@@ -129,6 +130,16 @@ reserved id simply stayed at one peer.
   reserve empty and the pass freeing a slot every 3 seconds, a newcomer refused at
   2 seconds finds a free slot on its first or second retry.
 
+### 2b. The provisional cap matches the reserve
+
+Vega, `43f784b6`: socket-bootstrap admits up to `provisionalMax` (20) door channels
+that are open and not yet bound, and each is charged to I at OPEN. With the bridge
+at its target only 10 slots are free, so the 11th provisional is refused `pool-I`
+again. On a bridge that arms the reserve, `provisionalMax` is set to
+`min(provisionalMax, reserve)`, 10 on east and west, and the bridge logs the change
+at start. Read against mesh.js:1050 (charge at offer) and :1616 (the provisional
+refusal).
+
 ### 3. Above the target, one channel goes
 
 Whenever `charged(I) > I_TARGET`, the bridge retires one channel per degree pass,
@@ -254,8 +265,9 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
    class I break a bound the ledger rows rely on? Is ending the trial at the
    graduation floor safe against a client that releases its socket before it holds
    the floor?
-3. **For Vega.** Does a reserve of 10 against a `provisionalMax` of 20 need the
-   provisional cap lowered to 10?
+3. **Answered by Vega, `43f784b6`.** Yes; item 2b lowers it to the reserve.
+   Vega also holds that a relay refused `target-I` should not use the 2-second
+   retry (question 5); that stays with Orion and Aster.
 4. **Answered by David, 2026-12-02.** The restore rate stays at one channel per
    3-second pass, and a refused node is told to retry and waits about two seconds
    (item 2a).
