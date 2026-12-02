@@ -1,6 +1,7 @@
 # A bridge that always has room for one more
 
 **v0.3 — 2026-12-02 — axona.bot, for council review. Nothing here is built.**
+Revised the same day with David's answer on retries (item 2a, checks 10 and 11).
 Extends v0.2 (`72d8267`), which covered the managed pool of a relay and deferred
 the incoming pool. v0.3 adds the incoming pool of a BRIDGE. v0.2 is unchanged and
 still waits on its second concurrence (Orion concurred, `4dcaa2ee`). Kernel read at
@@ -103,6 +104,31 @@ key form (`parseDoorKey`, `isOwnDoorKey`).
 Without the flag a relay's re-dial would take a reserve slot, and the reserve would
 be gone in a minute. That is what happened on 2026-12-02.
 
+### 2a. A refusal says when to try again
+
+David, 2026-12-02: a node refused for capacity is told to try again later, not
+simply failed, and it waits about two seconds before it does.
+
+Today a capacity refusal is an `sdp-reject` frame (`_sendReject`, mesh.js:1202)
+with a `reason` and nothing else. The dialer ends that attempt (`offer-rejected`,
+mesh.js:1098) and the kernel counts it as a deferral, not a mark. Nothing tells it
+when to come back. On 2026-12-02 a newcomer whose only peer was the bridge's
+reserved id simply stayed at one peer.
+
+- The bridge's `sdp-reject` for `pool-I` and `target-I` gains `retryAfterMs`. The
+  bridge sets 2000.
+- A dialer that receives `retryAfterMs` re-dials the SAME peer once after that
+  delay, with a fresh attempt id. It clamps the value to `[1000, 30000]`, so no
+  responder can make it hammer or make it wait for ever. It adds up to 20 percent
+  random jitter, so a crowd refused together does not return together.
+- It keeps doing this while it still wants that peer, for at most 15 tries (about
+  30 seconds at 2 seconds). Then it falls back to what it does today.
+- A dialer that does not know the field ignores it and behaves as today. Old
+  kernels lose nothing.
+- The restore rate stays one channel per 3 seconds (David, 2026-12-02). With the
+  reserve empty and the pass freeing a slot every 3 seconds, a newcomer refused at
+  2 seconds finds a free slot on its first or second retry.
+
 ### 3. Above the target, one channel goes
 
 Whenever `charged(I) > I_TARGET`, the bridge retires one channel per degree pass,
@@ -191,6 +217,14 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
 8. A retired relay's re-dial inside the cooldown is refused.
 9. The production case: 50 relays dial a bridge armed at 0.2; it holds 40; 20
    newcomers connect inside one minute; every one binds; the bridge returns to 40.
+10. A refusal for `pool-I` or `target-I` carries `retryAfterMs: 2000`. The refused
+    dialer re-dials the same peer after 2.0 to 2.4 seconds with a new attempt id;
+    a value of 0 is treated as 1000 and a value of ten minutes as 30000; after 15
+    refusals it stops and behaves as today.
+11. With the reserve full, 10 more newcomers arrive at once: every one is told to
+    retry, and every one binds within 30 seconds as the pass frees a slot every 3
+    seconds. The 11th and later in that burst exhaust their 15 tries; check 11 records
+    how many, because that number is the real size of a burst the bridge can take.
 
 ## What would show this is wrong
 
@@ -198,6 +232,10 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
   20 provisional channels (`provisionalMax`). If newcomers arrive faster than the
   pass restores the target, the reserve empties and `pool-I` returns. The fix would
   then be the restore rate or the reserve, and the counters in item 6 will say which.
+- A burst larger than the reserve plus ten arrives inside 30 seconds. At one
+  freed slot per 3 seconds the bridge admits 10 reserve newcomers at once and about
+  10 more in the 30 seconds of retries; the rest exhaust their tries and fall back
+  to today's behaviour. After a bridge restart the burst is every client at once.
 - Relays re-dial a bridge at the target so often that refused offers cost more than
   the channels they would have held.
 - Retiring a relay channel for each newcomer breaks a topic path. Item 3 protects by
@@ -218,8 +256,12 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
    the floor?
 3. **For Vega.** Does a reserve of 10 against a `provisionalMax` of 20 need the
    provisional cap lowered to 10?
-4. **For David.** Should the bridge's restore rate stay at one channel per 3-second
-   pass, or be set from the reserve?
+4. **Answered by David, 2026-12-02.** The restore rate stays at one channel per
+   3-second pass, and a refused node is told to retry and waits about two seconds
+   (item 2a).
+5. **For Orion and Aster.** Should a relay refused `target-I` get the same
+   2-second retry, or a longer one? A relay has other peers and does not need the
+   bridge; ten relays re-dialing every 2 seconds is five refused offers a second.
 
 ## Relation to work in flight
 
