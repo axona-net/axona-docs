@@ -5,7 +5,9 @@ Replaces v0.5 (`0b89263d`), which Aster returned in scope (`30837d12`): the
 confirmed-capacity and inbound-retry directions cleared, the remaining-path rule and
 the common retirement step to be made explicit. Revised the same day with Orion's
 three arming guardrails (`f0ad3422`, BN-1 to BN-3), given with his CONCUR on v0.5
-and his clearance of CH3-1 to CH3-5. v0.5 replaced v0.4 (`0a4d7d47`),
+and his clearance of CH3-1 to CH3-5. Orion CONCUR on v0.6 (`a20b9e5b`). Aster
+CONCUR on v0.6 for a default-off build (`45f3ba3d`), with one accounting correction
+now in item 3a step 2 and the arming prerequisites now in Rollout. v0.5 replaced v0.4 (`0a4d7d47`),
 which Aster returned (`09592356`, three points). v0.4 replaced v0.3 (`a022c57f`), which Orion returned (`00af0f82`, CH3-1 to
 CH3-5); Orion's clearance of those five on v0.4 is still asked. Every mechanic cited
 was read in source before writing.
@@ -300,8 +302,17 @@ It does, in order:
 
 1. **Clock.** If less than `_degreeInterval` (3 seconds) has passed since the last
    retire by any caller, return.
-2. **Need.** If `charged(I) + reserved(I) − pending ≤ I_TARGET`, return. For the
-   degree caller the need is its own cap test, minus the same pending set.
+2. **Need.** For the restore caller: if `charged(I) + reserved(I) − pending ≤
+   I_TARGET`, return. The ledger keeps a closing channel CHARGED until GONE, so
+   pending is subtracted from a population that contains it. For the degree caller
+   the need is its own cap test UNCHANGED, with no pending subtracted: `_retire`
+   deletes the `_peers` entry at once (mesh.js:2099) while the ledger still holds the
+   channel CLOSING, so the open count it reads already excludes those closes, and
+   subtracting them again would suppress a retire that is needed (Aster `45f3ba3d`).
+   Pending is subtracted only from a count that includes the pending token. The
+   victim rules and the clock stay shared. The chosen channel's incarnation is
+   registered in `pending` before any callback can release it, and the kernel's
+   existing native close deferral is kept.
 3. **Eligibility.** Candidates are class-I channels that are OPEN, authenticated,
    not CLOSING, not pending, not in cooldown, not protected by duty or service, not
    inside a trial (`boundAt + promoteMs`), and, for a door client, PATH-ELIGIBLE
@@ -411,6 +422,14 @@ One switch on the bridge, default off: `BRIDGE_DOOR_RESERVE=0.2`. It needs a ker
 that has the offer-policy hook, and the bridge refuses to arm against an older pin,
 as it does for socket-bootstrap (`assertKernelSurfaces`).
 
+Build and arming are separate decisions (Aster `45f3ba3d`). The build ships with
+the reserve OFF. Before any armed trial: the startup gate is tested with the mesh
+sample absent; the ledger is shown present and enforced on that bridge (the B1 run
+on `f4a7124` reported no pool profile); a newcomer is shown to bind usable sampled
+peers after its socket closes (in that B1 run both sampled dials timed out and the
+client held only B1 at 240 seconds); and protected legacy and bridge-only clients and
+usable relay coverage are measured under a mixed-version restart.
+
 Two arming rules (Orion BN-1, BN-2):
 
 - **The mesh sample arms with the reserve, or before it.** Without
@@ -485,6 +504,9 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
 14. `stop()` while a close is pending clears the timer; a new generation's pass
     rebuilds its pending set from the ledger's CLOSING records and retires no
     extra victim.
+15a. The open count is still above the degree cap while a prior close stays charged
+    in the ledger: the degree caller retires as needed and the restore caller does
+    not count that close twice.
 15. `_enforceDegree` and the restore pass in the same 3 seconds: one retire, not two.
     A door client that is not path-eligible is never chosen by the degree path
     either.
