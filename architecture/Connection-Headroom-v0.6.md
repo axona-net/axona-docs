@@ -3,7 +3,9 @@
 **v0.6 — 2026-12-02 — axona.bot, for council review. Nothing here is built.**
 Replaces v0.5 (`0b89263d`), which Aster returned in scope (`30837d12`): the
 confirmed-capacity and inbound-retry directions cleared, the remaining-path rule and
-the common retirement step to be made explicit. v0.5 replaced v0.4 (`0a4d7d47`),
+the common retirement step to be made explicit. Revised the same day with Orion's
+three arming guardrails (`f0ad3422`, BN-1 to BN-3), given with his CONCUR on v0.5
+and his clearance of CH3-1 to CH3-5. v0.5 replaced v0.4 (`0a4d7d47`),
 which Aster returned (`09592356`, three points). v0.4 replaced v0.3 (`a022c57f`), which Orion returned (`00af0f82`, CH3-1 to
 CH3-5); Orion's clearance of those five on v0.4 is still asked. Every mechanic cited
 was read in source before writing.
@@ -278,8 +280,8 @@ does not retire on its own.
   one integer to every ping and pong it sends: `paths`, the number of bound mesh
   peers it holds OTHER than the peer on that channel. The bridge keeps the latest
   value per channel. A door client is a victim candidate only when its last
-  `paths`, received within the last two heartbeats, is at least the graduation
-  floor (3). A client that never reports, an old kernel, is never a candidate. A
+  `paths`, received inside the freshness window of item 3a, is at least the
+  graduation floor (3). A client that never reports, an old kernel, is never a candidate. A
   relay is not a door client and is judged as today.
 - So a client that is bridge-only after its trial stays. If clients like that fill
   the reserve, the pass finds no victim among them, retires relays only, and when
@@ -325,11 +327,28 @@ time it arrived. A door client is path-eligible only while its latest report:
 
 - arrived on the CURRENT incarnation of that channel; a report delivered late from a
   replaced channel is discarded;
-- is younger than two heartbeat intervals by the bridge's own clock;
+- is younger than the freshness window by the bridge's own clock. The window is
+  `2 × hb.pingIntervalMs + 2 × hb.tickMs`, 6 seconds at the defaults (mesh.js:111–118),
+  read from the heartbeat configuration so scaled tests scale with it. A bare
+  4 seconds would flicker: pings go out on a 1-second tick, 2 to 3 seconds apart, and
+  a pinger takeover waits 5 seconds (Orion BN-3);
 - is a valid integer of at least 3.
 
 Replacement, expiry, a zero, a missing or an invalid value each clear eligibility at
-once. The report is a hint for this one decision. It gives no topology, root,
+once.
+
+**Only door keys are judged by `paths`** (Orion BN-1). The bridge cannot tell a
+relay from a client on the wire; both run the same mesh. It can tell how the channel
+arrived. A channel keyed `d<epoch>:<connId>` came through the door and is judged by
+`paths`. A channel keyed by a 66-hex node id came by mesh signalling and is judged as
+today, without `paths`.
+
+**Why three** (Orion `f0ad3422`, read at transport/web/index.js:172 and :966–989).
+After its socket is released, a client's graduation watch checks every 5 seconds
+whether `meshBoundCount() < graduationMeshFloor` (3) and the bridge channel is gone.
+If the bridge retired a client holding one or two other peers, that check fires
+within 5 seconds, the client re-opens the door socket and takes a reserve slot
+again. At three, the retired client stays off the door. The report is a hint for this one decision. It gives no topology, root,
 custody or routing credit anywhere else.
 
 Three, not one (Aster, Vega `28ce9c67`): with one other path, removing the bridge
@@ -392,6 +411,18 @@ One switch on the bridge, default off: `BRIDGE_DOOR_RESERVE=0.2`. It needs a ker
 that has the offer-policy hook, and the bridge refuses to arm against an older pin,
 as it does for socket-bootstrap (`assertKernelSurfaces`).
 
+Two arming rules (Orion BN-1, BN-2):
+
+- **The mesh sample arms with the reserve, or before it.** Without
+  `BRIDGE_MESH_SAMPLE` a newcomer's peer-list carries only the bridge, so it never
+  reaches three other peers, reports `paths: 0`, and is held for ever. Fifty such
+  clients would fill the pool. The bridge refuses to arm `BRIDGE_DOOR_RESERVE`
+  unless `BRIDGE_MESH_SAMPLE` is on, and says so at start.
+- **Relays move to a kernel that sends `paths` before any of them cold-boots through
+  an armed door.** A relay on 4.159.0 that cold-boots through the door binds under a
+  door key, never reports, and pins its slot. A relay that re-dials an already armed
+  bridge by its node id is not affected.
+
 Testnet first, on David's word. The test that decides it is the production case
 rebuilt: fill a bridge's incoming pool with relay channels, then connect newcomers.
 
@@ -414,8 +445,14 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
    reserve at once, and no more than two relay channels are retired in those five
    seconds.
 8. A retired relay's re-dial inside the cooldown is refused.
-9. The production case: 50 relays dial a bridge armed at 0.2; it holds 40; 20
-   newcomers connect inside one minute; every one binds; the bridge returns to 40.
+9. The production case: 50 relays dial a bridge armed at 0.2 BY NODE ID (mesh
+   signalling, 66-hex keys); it holds 40; 20 newcomers connect inside one minute;
+   every one binds; the bridge returns to 40. Relays that cold-boot through the door
+   instead are admitted up to 50 and drain to 40 after their trial once they report
+   `paths` of 3 or more.
+9a. Arming `BRIDGE_DOOR_RESERVE` without `BRIDGE_MESH_SAMPLE` is refused at start.
+9b. Freshness at the default heartbeat: a client whose pings arrive 2 to 3 seconds
+   apart never flickers out of eligibility; one silent for 6 seconds does.
 10. A `pool-I` refusal carries `retryAfterMs: 2000`; a `target-I` refusal carries
     30000. A newcomer refused on `c-self-<epoch>` re-dials after 2.0 to 2.4 seconds
     with a new attempt id, at most 15 times, and stops when its socket closes or it
@@ -499,13 +536,15 @@ rebuilt: fill a bridge's incoming pool with relay channels, then connect newcome
    not-before time in the dial guard.
 6. **Answered by Aster** (`30837d12`): three, defined as in item 3a, applied by
    every caller.
-7. **For Orion.** CH3-1 to CH3-5, carried from v0.4: cleared or not?
+7. **Answered by Orion** (`f0ad3422`): CH3-1 to CH3-5 cleared; CONCUR on v0.5 with
+   BN-1 to BN-3, now in item 3a and the rollout.
 
 ## Relation to work in flight
 
 - **Bridge 2.196.0 mesh sample** (`f4a7124`, `40a1e67`, Orion APPROVE) is kept. It
   introduces newcomers to the bridge's mesh; it does nothing for a newcomer whose
-  channel to the bridge is refused. The reserve is the part that has to arm first.
+  channel to the bridge is refused. The two arm TOGETHER, the sample first or at the
+  same time (Orion BN-2); see Rollout.
 - **`16db0aa` door headroom** is withdrawn. It stays on the branch's history until
   the reserve commit replaces it.
 - **v0.2's managed reserve** for relays is unchanged and still needs its second
