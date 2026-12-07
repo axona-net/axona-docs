@@ -1,17 +1,18 @@
 # A node goes back to a bridge on a schedule
 
 **v0.3 — 2026-12-07 — axona.bot, for council review. Nothing here is built.**
-This version answers Aster's scoped return of v0.2 (`a027d45`), relayed by David on
-2026-12-07. Orion's verdict on v0.2 is not in. The direction is David's, 2026-12-06:
-"Existing live nodes … reconnect to the bridge on a regular and staggered basis."
-"Have the returning nodes utilize the other bridges that have been set up. Only return
-to the first bridge if they fail there … Choose the second bridge at random." "The
-first thing a connected node must do is subscribe to the bridge topic so they can get
-the current list of active bridges."
+This version answers two scoped returns of v0.2 (`a027d45`), both relayed by David on
+2026-12-07: Aster's six findings and Orion's BR-1 to BR-6. The direction is David's,
+2026-12-06: "Existing live nodes … reconnect to the bridge on a regular and staggered
+basis." "Have the returning nodes utilize the other bridges that have been set up.
+Only return to the first bridge if they fail there … Choose the second bridge at
+random." "The first thing a connected node must do is subscribe to the bridge topic so
+they can get the current list of active bridges."
 
-Items 1 to 4 of `Bridge-Return-v0.1.md` (`455a5d4`) stand as written. Item 5 is
-rewritten here. Every mechanic cited was read in source at kernel 4.159.0 as vendored
-in relay `f7ff477`, and at bridge `c166fc7`. Where a point was not read, it says so.
+Item 1 and item 4 of `Bridge-Return-v0.1.md` (`455a5d4`) stand as written. Items 2
+and 3 are amended below. Item 5 is rewritten. Every mechanic cited was read in source
+at kernel 4.159.0 as vendored in relay `f7ff477`, and at bridge `c166fc7`. Where a
+point was not read, it says so.
 
 ## The question
 
@@ -22,8 +23,8 @@ Today nothing does.
 
 This note is NOT a new role for a bridge. David's rule of 2026-10-30 stands: a bridge
 introduces nodes into the mesh and is otherwise a regular node. It is NOT a change to
-the fill either. v0.2 treated the return as a step of the fill; that was the error
-Aster's first finding names.
+the fill's dialing either. v0.2 treated the return as a step of the fill; that was
+the error both reviewers named first.
 
 ## What was measured
 
@@ -54,128 +55,202 @@ Read in source. Each line is a reason the existing timer cannot do this job.
 - `sendToBridge` (`transport/web/index.js` 455) throws when the socket is absent or
   closed. `requestPeerIntroductions` (1582) catches that and returns false. It opens
   no socket.
-- The answering peer-list reaches `mesh.onPeerList` (748), the same path that formed
-  the mesh at join. That path can start more than one dial.
+- The transport holds ONE bridge address and ONE socket (`bridgeUrl`, 151; `socket`,
+  285). The answering peer-list reaches `mesh.onPeerList` (748), the path that formed
+  the mesh at join.
+- An outbound mesh dial reserves a class-M slot (`mesh.js` 1496). The pool profile
+  refuses any shape where M + I exceeds H (`pool_profile.js` 81). At cap a dial is
+  refused unless the gate predicts a near-slot improvement (`AxonaPeer.js` 6618,
+  6654), and a bound candidate is refused under the margin `c < candCount + 2` (3849).
+- The bridge names itself in its peer-list by a reserved handle, `c-self-<epoch>`
+  (`web/index.js` 132). A node enters a bridge's mesh sample by dialing that handle,
+  which is an outbound dial of its own.
 - No relay subscribes to the bridge directory. `pubsub/post.js` (213) uses the
-  directory's name only to admit it into the system region; it makes no subscription.
-- A bridge publishes its entry to the open topic `axona:bridge-directory` in region
-  `eagle` (0x89), its fixed home, and to each region that already has a bridge
-  (`axona-bridge/src/bridge_directory.js`).
+  directory's name only to admit it into the system region.
+- A bridge publishes its entry to `axona:bridge-directory` in region `eagle` (0x89),
+  its fixed home, and to each region that already has a bridge. It does not publish
+  until it has run 5 minutes AND holds 3 mesh peers
+  (`axona-bridge/src/bridge_directory.js` 150). The testnet bridge sets the directory
+  off (line 11).
 - `rankBridges` drops an entry only when `e.ts && now - e.ts > maxAgeMs`. An entry
   with timestamp 0 never ages. An entry stamped in the future never ages.
+- `bridgeDirectory.js` (20) says in its own header that the directory does not
+  prevent a false entry; what bounds the damage is `rankBridges`, which keeps the
+  configured primary first. A uniform random pick over all entries discards that
+  bound.
 
-Moving the step above the cap check would fix one of these lines and leave the others.
+Moving the step above the cap check would fix one of these lines and leave the rest.
 
 ## Item 5. The return session
 
 *Kind of fix: introduction. A bridge introduces a node that is already in the mesh.*
 
-### 5.1 Its own lifecycle
+### 5.1 Who runs it
+
+Relays and other nodes that serve. A browser tab does NOT run item 5. A tab reaches
+the whole mesh through relays once the relays have crossed, and a tab that is
+stranded still returns by item 1.
+
+Orion's arithmetic for the bridge's door, which I re-ran: 48 relays on a 20-minute
+period across 2 bridges make 0.02 returns a second per bridge. Each holds a door
+channel for the 30-second promotion window (`promoteMs`, default 30 s). That is 0.6
+channels held on average. The same rule on 1,000 tabs gives 12.5. The door reserve
+he cites is 10 slots; that figure is from bridge 2.197.0 and I have not read it.
+
+### 5.2 Its own lifecycle
 
 The return is a separate operation with its own timer and its own socket. It runs
 whether the fill is armed or not, whether the node is at its cap or not, and whether
 the node's first socket is open or closed.
 
-A return session is short. It opens a socket to one bridge, authenticates, takes one
-sample, and closes. Its socket state and its sample are kept apart from the primary
-connection. Its sample does NOT go to `mesh.onPeerList`: one session yields at most
-ONE exploratory dial (5.5).
+A return session is short and bounded. It opens a socket to one bridge, authenticates,
+takes one sample, and closes within 15 seconds whether or not the bridge closes it
+first. Its sample does NOT go to `mesh.onPeerList`. One session yields at most two
+dials: the bridge's own handle (5.6) and ONE exploratory name (5.5).
+
+The node's first-bridge address and the bridge id recorded at its release are never
+overwritten by a return. Item 1 keeps acting on them.
 
 Two returns never overlap. A return started by loss of the bridge channel (item 1)
 and a periodic return that falls due while it runs become one session. A node that a
-bridge retired (item 2) keeps that bridge's cooldown: no return to it until the
-cooldown ends.
+bridge retired (item 2) keeps that bridge's cooldown.
 
-### 5.2 The timer
+### 5.3 The timer
 
 The period is fixed at 20 minutes for the first trial. Each node draws ONE random
-phase when it starts, uniform over the period, and keeps it. v0.2 left it unclear
-whether the offset was drawn once or every interval; it is once.
+phase when it starts, uniform over the period, and keeps it. A node that was down or
+asleep through a due time skips it.
 
-A node that was down or asleep through a due time skips it. It does not catch up.
-
-Forty nodes on a 20-minute period with stable phases make one return every 30 seconds
-on average across all bridges. That figure is arithmetic. It says nothing about how
-the returns divide between doors, and a shared outage can align them: nodes that all
-lose a bridge at once all start a loss-triggered return (item 1 spreads those over
-1 to 15 seconds). Each bridge budgets return sessions separately from its door and
-refuses the excess with a retry time.
+The below-cap re-contact that exists today keeps its 10-minute cadence. It is a
+different operation and is not changed here.
 
 What one period bounds: one eligible ATTEMPT per node per period under normal
-scheduling. The time to a crossing that survives is a different quantity, and check
-17 measures it.
+scheduling. A return is not a crossing. The time to a crossing that survives is
+measured by check 20.
 
-### 5.3 The list of bridges
+A shared outage can align returns. Each bridge budgets return sessions apart from its
+door and refuses the excess with a retry time.
 
-A node subscribes to the directory once it is mesh-ready and keeps the subscription.
-The descriptor is `{ region: 'eagle', name: 'axona:bridge-directory' }`, open, no
-owner. Bootstrap and recovery do not wait on it.
+### 5.4 The list of bridges
 
-The node keeps a book of bridge addresses on disk, one record per entry. The book
-holds addresses and timestamps. It NEVER holds a node id.
+Two sources, kept apart.
+
+**Seeds.** The bridges an operator configured. They never expire. They are present
+from the first second, before any directory message arrives. A node that boots into a
+half that cannot reach the directory's root still holds them. So does a node whose
+target bridge restarted and has not yet passed its own 5-minute, 3-peer publishing
+gate.
+
+**The book.** A node subscribes to `{ region: 'eagle', name: 'axona:bridge-directory' }`
+once it is mesh-ready and keeps the subscription. With region roles armed that
+subscribe can throw `REGION_UNPOPULATED` until the node knows a peer in 0x89
+(`AxonaPeer.js` 4380); the subscribe is retried from the maintenance loop until it
+seats. Bootstrap and recovery do not wait on it.
+
+The book is on disk, one record per entry. It holds addresses, authors and
+timestamps. It NEVER holds a node id.
 
 - A learned entry lives at most 48 hours from its timestamp.
 - An entry whose timestamp is 0, missing, or ahead of the local clock by more than a
   stated skew is refused at ingest and again at selection.
 - A replay that carries fewer entries than the book adds and refreshes. It never
   replaces the book.
-- A bridge that failed locally cools down sooner than 48 hours.
 
-Two things stay outside the book and are always available: the bridges an operator
-configured, and the bridge the node entered through. A relay whose directory is
-unreachable can still try a configured alternate.
-
-### 5.4 Which bridges a node may dial on a timer
+### 5.5 Which bridges a node may dial on a timer
 
 A signature on a directory entry says who published it. It does not say the publisher
-is a bridge, owns the address, or answers. The directory is open, and v0.2 let any
-signed entry draw a socket from every node every period.
+is a bridge, owns the address, or answers. With a uniform pick over an open list,
+K entries that name no working bridge beside one real alternate cut the chance of a
+useful return to 1 in K + 1 each period. Entries that DO answer are worse: they choose
+the sample.
 
-For the first trial a node picks at random among bridges that are ELIGIBLE, leaving
-out the bridge it entered through. Eligible means configured by the operator, or
-verified by a means stated before the trial. Every other signed entry is kept as a
-hint and is not dialled on the timer.
+For the first trial a node picks at random among ELIGIBLE bridges, leaving out the
+bridge it entered through. Eligible means a seed, or a book entry signed by an author
+on the operator's list of bridge authors. A bridge already keeps a lasting author key
+for the directory (`bridge_directory.js`, the identity file); the list names those
+keys. Every other signed entry is a hint. It is never dialled on the timer.
 
-This narrows David's statement, which picks at random from the directory's list. It
-is put to David as open question 1.
+This narrows David's statement, which picks at random from the directory's list. Both
+reviewers ask for it. It is put to David as open question 1.
 
-One attempt goes to the picked bridge, under a bounded timeout. If it fails, at most
-one more attempt goes to the first bridge. A bridge that failed cools down per
-address. A session that authenticates and returns an empty or unusable sample is
+One attempt goes to the picked bridge. If it fails, at most one more goes to the
+first bridge. A failed address cools down for 1 period, then 2, then 4, to a ceiling
+of 6 hours. A session that authenticates and returns an empty or unusable sample is
 recorded apart from one that returns a usable introduction.
 
-### 5.5 The exploratory slot
+On testnet the list of authors keeps testnet and production entries apart. A
+network-scoped topic name would do the same; which one is open question 4.
 
-Discovery at cap is allowed. It is not a fill dial, and Rule 2 ("stop at cap") keeps
-binding the fill.
+### 5.6 Two slots inside the cap
 
-A node reserves ONE exploratory slot, counted inside the transport's physical channel
-limit. When the slot is taken, or the physical limit leaves no room for it, the
-return is deferred to the next period. Nothing is displaced to make the attempt.
+Rule 2 of the fill forbids a dial whose bind the gate will refuse and close. It does
+not forbid looking. Discovery at cap is allowed when the dial it leads to is covered
+by an admission rule. This section is that rule.
 
-The candidate is one name from the sample that is not in a bounded set of recent
-attempts. v0.2 said "never held"; no node can know that across restarts.
+A return needs TWO outbound channels, and v0.2 counted one:
 
-The new channel is promoted only after it authenticates and passes the normal
-admission checks. A failed dial or a refused promotion leaves every incumbent as it
-was.
+- the bridge's own handle. The bridge samples a node only while it holds a channel to
+  it, so rule 2 of v0.2 is an outbound dial by the returning node;
+- one exploratory name from the sample.
 
-One rule is still to be written: how a candidate that would not improve the near set
-can be admitted because it reaches a part of the mesh the node cannot reach today.
-Without it the gate refuses the very peer the return went to find. That is open
-question 2.
+Both are class-M reservations. A relay at M = 50 has no slot for either, and M + I
+may not pass H. So the fill stops two short: its ceiling becomes M − 2. The two slots
+it leaves are inside M. Nothing is ever dialled past M.
 
-### 5.6 A usable introduction
+The exploratory candidate is one name from the sample that is not in a bounded set of
+recent attempts. It is tagged `bridge-return`. Two changes admit it:
+
+- the at-cap dial guard lets ONE `bridge-return` candidate through per session;
+- when it binds and authenticates, the gate admits it by retiring the lowest-vitality
+  peer that is not near, not a band holder, not on service duty, and that the
+  retirement rule allows. The `+ 2` margin is not asked of this one pairing.
+
+If no such peer exists the exploratory channel is closed and nothing else changes.
+A failed dial or a refused promotion leaves every incumbent as it was. The channel to
+the bridge is released when the exploratory peer binds, or at the session's bound.
+
+This changes the fill's ceiling on every relay by 2. That is a cost paid all the time
+for a benefit that matters only in a split. It is open question 2.
+
+### 5.7 A usable introduction
 
 A bridge hello shows contact. It does not show that another node can use the
 introduction.
 
-A bridge puts a returning node into its sample only while the bridge can still carry
-signaling to that node, and for a bounded time tied to that path. When several nodes
-return together the bridge picks among them by a stated bounded rule.
+A bridge puts a returning node into its sample only while the bridge holds a channel
+that can carry signaling to that node, and for a bounded time tied to that channel.
+When several nodes return together the bridge picks among them by a stated bounded
+rule.
 
 Four outcomes are counted separately: hello, usable sample, candidate bound, and a
 cross-component edge that survives.
+
+## Amendments to items 2 and 3
+
+Orion's BR-6. Each was read where it says so.
+
+**Item 2, the retirement notice.** v0.1 marked as NOT read whether a channel flushes a
+frame sent immediately before `close()`. Orion reports that it often does not on
+node-datachannel and Chromium. I have not measured that. The amendment costs little
+either way: the retiring node marks the peer as retiring, sends `retired`, and waits
+100 ms or until the far side closes before it closes the connection. v0.1 check 4
+stays the test.
+
+**Item 3, the return route.** `SIGNAL_RETURN_ROUTE` is false by default
+(`AxonaDomain.js` 96). An answer from a target in the other component then falls back
+to a lookup across the cut, where no route exists. Item 3 cannot work with it off.
+It becomes on by default, with the switch kept. The namer's one-hop carry checks the
+transport's open channels, since a bridge holds its door clients outside its
+synaptome. `BOUND_TARGET_DELIVER` is false by default too (110); whether it must be
+on for this is NOT read.
+
+**Item 3, the bound on carrying.** A namer carries only offer and candidate signals,
+one hop, to a target it holds an open channel to, at no more than 4 per 10 seconds
+per requester.
+
+**Item 4.** Orion read every use of `NO_PATH_DEFER` at 4.162.0 and found three. At
+4.159.0 I find the same three (`AxonaPeer.js` 2408, 2442, 2565). v0.1's NOT-read on
+this point is closed.
 
 ## Checks
 
@@ -184,46 +259,60 @@ signaling and attempt cleanup (3, 4, 5, 7 and 8) are prerequisites for the combi
 testnet trial.
 
 10. Fill off and fill on, at cap, with the first socket open and with it closed: each
-    due interval produces at most one return session and at most one exploratory
-    dial.
-11. An operation in flight on the first route completes while a return session opens
+    due interval produces at most one return session, one dial to the bridge's handle
+    and one exploratory dial.
+11. A return to a bridge with 10 newcomers on its door: the returner dials the
+    bridge's handle and one name. It dials none of the other nine. The return socket
+    is closed within 15 seconds.
+12. After a return to a second bridge, loss of the FIRST bridge's channel on a thin
+    node still triggers item 1 toward the first bridge.
+13. An operation in flight on the first route completes while a return session opens
     and closes beside it.
-12. A fake clock: phases are stable across periods, a missed tick is skipped, and a
+14. A fake clock: phases are stable across periods, a missed tick is skipped, and a
     loss-triggered return that overlaps a periodic one yields one session.
-13. A synchronized reconnect and a one-door outage: per-door concurrency, refusals
-    and primary fallbacks stay inside the bridge's stated budget.
-14. The book: a warm cache, a cold start, a partial replay, expired entries and a
-    skewed clock. A partial replay never shrinks the book. With the directory
-    unreachable the relay still attempts a configured alternate.
-15. Fixtures for an unverified entry, an unreachable address and a wrong identity:
-    timer dials stay inside the eligible set and failed addresses cool down.
-16. The slot: a failed dial, a refused promotion, a crossing that succeeds, and a race
-    with the ordinary fill. Pending and open channels are counted throughout, never
-    pass the physical limit, and a failed exploration closes no incumbent.
-17. The capped two-component fixture, once with a retired sample entry and once with
+15. Ledger, every tick, relays at M = 50, I = 50, H = 100 with enforcement on:
+    charged plus reserved M never passes 50, the total never passes 100, and no dial
+    is refused for want of an M slot.
+16. A second bridge restarted empty acquires a channel on the first return that
+    reaches it. This is rule 2, and v0.2 could not pass it at cap.
+17. The book: a warm cache, a cold start, a partial replay, expired entries and a
+    skewed clock. A partial replay never shrinks the book. A node booted AFTER a
+    split, with the directory's root in the other half, still returns through a seed.
+18. 100 signed entries from authors not on the list, half naming no working bridge
+    and half answering, beside 2 eligible bridges: 0 timer sockets open to the 100.
+    With one eligible bridge down it cools down and does not stall the other.
+19. A relay with region roles armed in region 0x88 whose first peer is in 0x88: no
+    unhandled `REGION_UNPOPULATED`, seeds usable at once, and the subscription seats
+    when a peer in 0x89 is known.
+20. The capped two-component fixture, once with a retired sample entry and once with
     a return that yields only same-component peers. Pass requires an authenticated
     crossing that survives, then fresh readers through BOTH doors that hold one
     upstream and receive the same test publication. Peer ids of both sides are
-    recorded before and after, the droplets and bridges included where they can be
-    read.
-18. Time to a usable crossing, measured at a 20-minute period. A 10-minute run is
-    compared only after that figure exists.
+    recorded before and after, droplets and bridges included where they can be read.
+    The time from arming to that state is the measured result at a 20-minute period.
+21. A tab-profile node: the item 5 timer never fires; item 1 still fires at 2 peers
+    or fewer with the bridge channel lost.
+22. Item 3 between two components with NO settings beyond defaults, the target held
+    only as a door client of the bridge: the offer arrives, the answer returns, the
+    channel binds.
 
 ## Open questions
 
-1. David: for the first trial, random among operator-configured or verified bridges
-   (Aster's finding 4), or random among every entry in the directory (the statement
-   of 2026-12-06)?
-2. What admits a candidate for the reach it adds when it does not improve the near
-   set? A measure of that reach is needed, and none is read in the kernel today.
-3. What verifies a bridge that no operator configured?
-4. The skew allowed on an entry's timestamp.
-5. Does a browser tab run return sessions, or only a node that serves? The trial is
-   relays only.
-6. The bridge's budget for return sessions, as a share of its door.
+1. David: for the first trial, random among seeds and entries from listed bridge
+   authors (both reviewers), or random among every entry in the directory (the
+   statement of 2026-12-06)?
+2. David, Aster, Orion: a fill ceiling of M − 2 on every relay, all the time. Aster
+   asked for one accounted slot; Orion showed the return needs two. Is two the
+   price, or should the channel to the bridge and the exploratory dial share one
+   slot in sequence?
+3. The skew allowed on an entry's timestamp.
+4. Testnet: the author list alone, or a network-scoped topic name as well?
+5. The bridge's budget for return sessions, as a share of its door.
+6. Who keeps the list of bridge authors, and how does a relay learn a change to it?
 
 ## Rollout
 
-On by default, by David's rule of 2026-12-03, with a switch that turns it off.
-Relays only, testnet first. The testnet bridges run with the directory off, so the
-trial supplies its eligible bridges by configuration. Production needs David's word.
+On by default on relays, by David's rule of 2026-12-03, with a switch that turns it
+off. Testnet first. The testnet bridges run with the directory off, so the trial
+supplies its bridges as seeds. Production needs David's word, and a production deploy
+restarts both bridges.
