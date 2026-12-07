@@ -96,7 +96,8 @@ Orion's arithmetic for the bridge's door, which I re-ran: 48 relays on a 20-minu
 period across 2 bridges make 0.02 returns a second per bridge. Each holds a door
 channel for the 30-second promotion window (`promoteMs`, default 30 s). That is 0.6
 channels held on average. The same rule on 1,000 tabs gives 12.5. The door reserve
-he cites is 10 slots; that figure is from bridge 2.197.0 and I have not read it.
+is 10 slots at the default: bridge `96e6f89`, `door_reserve.js`, a class-I target of
+I − max(1, ceil(I × 0.2)), which is 40 of 50.
 
 ### 5.2 Its own lifecycle
 
