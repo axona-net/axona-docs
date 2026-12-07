@@ -2,7 +2,8 @@
 
 **v0.3 — 2026-12-07 — axona.bot, for council review. Nothing here is built.**
 This version answers two scoped returns of v0.2 (`a027d45`), both relayed by David on
-2026-12-07: Aster's six findings and Orion's BR-1 to BR-6. The direction is David's,
+2026-12-07: Aster's six findings, Orion's BR-1 to BR-6, and Aster's concurrence with
+Orion with four clarifications. The direction is David's,
 2026-12-06: "Existing live nodes … reconnect to the bridge on a regular and staggered
 basis." "Have the returning nodes utilize the other bridges that have been set up.
 Only return to the first bridge if they fail there … Choose the second bridge at
@@ -230,19 +231,23 @@ cross-component edge that survives.
 Orion's BR-6. Each was read where it says so.
 
 **Item 2, the retirement notice.** v0.1 marked as NOT read whether a channel flushes a
-frame sent immediately before `close()`. Orion reports that it often does not on
-node-datachannel and Chromium. I have not measured that. The amendment costs little
-either way: the retiring node marks the peer as retiring, sends `retired`, and waits
-100 ms or until the far side closes before it closes the connection. v0.1 check 4
-stays the test.
+frame sent immediately before `close()`. Aster read at `15638bd` that an ordinary
+native close is deferred to the next macrotask. Orion reports that the frame is often
+lost on node-datachannel and Chromium. Nobody has measured the loss. Item 2 REQUIRES
+the notice to arrive: a node that misses it treats a retirement as a crash and comes
+straight back. So the notice gets an acknowledgment. The retiring node marks the peer
+as retiring, sends `retired`, and closes when the acknowledgment arrives or a bounded
+timeout ends. A fixed 100 ms drain with no acknowledgment is the cheaper candidate
+and is tested beside it. v0.1 check 4 is the test, on native and on browser WebRTC.
 
 **Item 3, the return route.** `SIGNAL_RETURN_ROUTE` is false by default
-(`AxonaDomain.js` 96). An answer from a target in the other component then falls back
-to a lookup across the cut, where no route exists. Item 3 cannot work with it off.
-It becomes on by default, with the switch kept. The namer's one-hop carry checks the
-transport's open channels, since a bridge holds its door clients outside its
-synaptome. `BOUND_TARGET_DELIVER` is false by default too (110); whether it must be
-on for this is NOT read.
+(`AxonaDomain.js` 96), and so is `BOUND_TARGET_DELIVER` (110). An answer from a
+target in the other component then falls back to a lookup across the cut, where no
+route exists. Item 3 cannot work with the return route off. The reviewers differ on
+how to turn it on. Orion: flip the default. Aster: set it explicitly for the trial
+and review any default change separately. The trial sets both explicitly. The default
+is open question 3. The namer's one-hop carry checks the transport's open channels,
+since a bridge holds its door clients in its inbound pool and outside its synaptome.
 
 **Item 3, the bound on carrying.** A namer carries only offer and candidate signals,
 one hop, to a target it holds an open channel to, at no more than 4 per 10 seconds
@@ -257,6 +262,11 @@ this point is closed.
 Each fails on kernel 4.159.0 and passes after. The v0.1 checks for retirement,
 signaling and attempt cleanup (3, 4, 5, 7 and 8) are prerequisites for the combined
 testnet trial.
+
+The FIRST test built is check 20 as a deterministic two-island fixture at the
+operational fill ceiling, with two added cases: a cold start whose directory root is
+unreachable, and an alternate bridge that times out. The capacity and healing claims
+in this note are design until that fixture runs.
 
 10. Fill off and fill on, at cap, with the first socket open and with it closed: each
     due interval produces at most one return session, one dial to the bridge's handle
@@ -287,9 +297,11 @@ testnet trial.
 20. The capped two-component fixture, once with a retired sample entry and once with
     a return that yields only same-component peers. Pass requires an authenticated
     crossing that survives, then fresh readers through BOTH doors that hold one
-    upstream and receive the same test publication. Peer ids of both sides are
-    recorded before and after, droplets and bridges included where they can be read.
-    The time from arming to that state is the measured result at a 20-minute period.
+    upstream, receive the replay, and receive the same new publication. Peer ids of
+    both sides are recorded before and after, droplets and bridges included where
+    they can be read. Measured at a 20-minute period and reported apart: attempts,
+    timeouts, fallbacks to the first bridge, channels held per bridge, and the time
+    from arming to the first cross-island edge that lasts.
 21. A tab-profile node: the item 5 timer never fires; item 1 still fires at 2 peers
     or fewer with the bridge channel lost.
 22. Item 3 between two components with NO settings beyond defaults, the target held
@@ -305,10 +317,13 @@ testnet trial.
    asked for one accounted slot; Orion showed the return needs two. Is two the
    price, or should the channel to the bridge and the exploratory dial share one
    slot in sequence?
-3. The skew allowed on an entry's timestamp.
+3. David: `SIGNAL_RETURN_ROUTE` on by default (Orion, and the rule of 2026-12-03), or
+   set for the trial only with the default reviewed separately (Aster)?
 4. Testnet: the author list alone, or a network-scoped topic name as well?
 5. The bridge's budget for return sessions, as a share of its door.
 6. Who keeps the list of bridge authors, and how does a relay learn a change to it?
+7. The skew allowed on an entry's timestamp.
+8. The timeout on the retirement acknowledgment.
 
 ## Rollout
 
