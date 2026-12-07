@@ -3,7 +3,8 @@
 **v0.3 — 2026-12-07 — axona.bot, for council review. Nothing here is built.**
 This version answers two scoped returns of v0.2 (`a027d45`), both relayed by David on
 2026-12-07: Aster's six findings, Orion's BR-1 to BR-6, and Aster's concurrence with
-Orion with four clarifications. The direction is David's,
+Orion with four clarifications. It also folds Aster's return on promotion against a
+draft of this version, and Orion's alignment note. The direction is David's,
 2026-12-06: "Existing live nodes … reconnect to the bridge on a regular and staggered
 basis." "Have the returning nodes utilize the other bridges that have been set up.
 Only return to the first bridge if they fail there … Choose the second bridge at
@@ -166,22 +167,25 @@ K entries that name no working bridge beside one real alternate cut the chance o
 useful return to 1 in K + 1 each period. Entries that DO answer are worse: they choose
 the sample.
 
-For the first trial a node picks at random among ELIGIBLE bridges, leaving out the
-bridge it entered through. Eligible means a seed, or a book entry signed by an author
-on the operator's list of bridge authors. A bridge already keeps a lasting author key
-for the directory (`bridge_directory.js`, the identity file); the list names those
-keys. Every other signed entry is a hint. It is never dialled on the timer.
+DECIDED by David, 2026-12-07: "Seeds only for the first run." A node picks at random
+among the operator's seeds, leaving out the bridge it entered through. No directory
+entry is dialled on the timer in the first run. The node still subscribes and still
+keeps the book of 5.4, so the run records what the directory WOULD have offered.
 
-This narrows David's statement, which picks at random from the directory's list. Both
-reviewers ask for it. It is put to David as open question 1.
+That narrows David's statement of 2026-12-06 for one run. It does not withdraw it.
+What comes after seeds is open question 1: entries signed by an author on the
+operator's list of bridge authors (Orion), or every entry. A bridge already keeps a
+lasting author key for the directory (`bridge_directory.js`, the identity file); a
+list would name those keys.
 
 One attempt goes to the picked bridge. If it fails, at most one more goes to the
 first bridge. A failed address cools down for 1 period, then 2, then 4, to a ceiling
 of 6 hours. A session that authenticates and returns an empty or unusable sample is
 recorded apart from one that returns a usable introduction.
 
-On testnet the list of authors keeps testnet and production entries apart. A
-network-scoped topic name would do the same; which one is open question 4.
+With seeds only, a testnet node cannot dial a production bridge. Once directory
+entries are dialled, a list of authors or a network-scoped topic name must keep the
+two apart; which one is open question 4.
 
 ### 5.6 Two slots inside the cap
 
@@ -315,9 +319,9 @@ in this note are design until that fixture runs.
 17. The book: a warm cache, a cold start, a partial replay, expired entries and a
     skewed clock. A partial replay never shrinks the book. A node booted AFTER a
     split, with the directory's root in the other half, still returns through a seed.
-18. 100 signed entries from authors not on the list, half naming no working bridge
-    and half answering, beside 2 eligible bridges: 0 timer sockets open to the 100.
-    With one eligible bridge down it cools down and does not stall the other.
+18. 100 signed directory entries, half naming no working bridge and half answering,
+    beside 2 seeds: 0 timer sockets open to the 100.
+    With one seed down it cools down and does not stall the other.
 19. A relay with region roles armed in region 0x88 whose first peer is in 0x88: no
     unhandled `REGION_UNPOPULATED`, seeds usable at once, and the subscription seats
     when a peer in 0x89 is known.
@@ -342,17 +346,17 @@ in this note are design until that fixture runs.
 
 ## Open questions
 
-1. David: which bridges may the timer dial? Three choices. Seeds only, which is what
-   the testnet can run today with its directory off and is Aster's recommendation for
-   the first run. Seeds and entries from listed bridge authors, which is Orion's.
-   Every entry in the directory, which is the statement of 2026-12-06.
+1. The first run dials seeds only (David, 2026-12-07). After it: seeds and entries
+   from listed bridge authors, which is Orion's, or every entry in the directory,
+   which is the statement of 2026-12-06? The first run's record of the book decides.
 2. David, Aster, Orion: a fill ceiling of M − 2 on every relay, all the time. Aster
    asked for one accounted slot; Orion showed the return needs two. Is two the
    price, or should the channel to the bridge and the exploratory dial share one
    slot in sequence?
 3. David: `SIGNAL_RETURN_ROUTE` on by default (Orion, and the rule of 2026-12-03), or
    set for the trial only with the default reviewed separately (Aster)?
-4. Testnet: the author list alone, or a network-scoped topic name as well?
+4. After the first run, on testnet: an author list alone, or a network-scoped topic
+   name as well?
 5. The bridge's budget for return sessions, as a share of its door.
 6. Who keeps the list of bridge authors, and how does a relay learn a change to it?
 7. The skew allowed on an entry's timestamp.
