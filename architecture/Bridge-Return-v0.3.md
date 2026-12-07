@@ -192,7 +192,10 @@ by an admission rule. This section is that rule.
 A return needs TWO outbound channels, and v0.2 counted one:
 
 - the bridge's own handle. The bridge samples a node only while it holds a channel to
-  it, so rule 2 of v0.2 is an outbound dial by the returning node;
+  it (bridge `96e6f89`, `bridge_axona_node.js` 666 to 668: the sample is drawn from
+  the transport's bound peers), so rule 2 of v0.2 is an outbound dial by the
+  returning node. Orion's alternative, holding only the return socket open, costs one
+  slot and leaves a restarted bridge with no channel once that socket closes;
 - one exploratory name from the sample.
 
 Both are class-M reservations. A relay at M = 50 has no slot for either, and M + I
@@ -200,19 +203,42 @@ may not pass H. So the fill stops two short: its ceiling becomes M − 2. The tw
 it leaves are inside M. Nothing is ever dialled past M.
 
 The exploratory candidate is one name from the sample that is not in a bounded set of
-recent attempts. It is tagged `bridge-return`. Two changes admit it:
+recent attempts. It is tagged `bridge-return`, and the at-cap dial guard lets ONE such
+candidate through per session.
 
-- the at-cap dial guard lets ONE `bridge-return` candidate through per session;
-- when it binds and authenticates, the gate admits it by retiring the lowest-vitality
-  peer that is not near, not a band holder, not on service duty, and that the
-  retirement rule allows. The `+ 2` margin is not asked of this one pairing.
+A bridge's introduction is a reason to TRY a peer. It is not a reason to keep it. An
+earlier text of this section promoted any authenticated candidate over an incumbent
+without the `+ 2` margin; Aster returned that. Promotion needs evidence that the
+candidate adds reach.
 
-If no such peer exists the exploratory channel is closed and nothing else changes.
-A failed dial or a refused promotion leaves every incumbent as it was. The channel to
-the bridge is released when the exploratory peer binds, or at the session's bound.
+The candidate binds, authenticates, and sits in the exploratory slot for a bounded
+trial. No incumbent is touched. The node then runs one read-only lookup twice, toward
+a destination known to lie beyond the candidate: once over the mesh it already holds,
+once with the candidate as the first hop. An answer counts only when it comes from
+the destination itself.
+
+- The held mesh misses repeatedly inside the deadline AND the candidate's path
+  answers: the node closes the return session, releases the channel to the bridge,
+  and repeats the lookup. If the reach is still there and the retirement rule still
+  allows a swap, the candidate is promoted and the lowest-vitality peer that is not
+  near, not a band holder and not on service duty is retired.
+- Both paths answer, both miss, or the result is unclear: the candidate is released
+  and every incumbent stays.
+
+The measurement stays in the lookup layer. A topic is not asked to prove it.
+
+NOT in the kernel today, by a search of `AxonaPeer.lookup` (3945) and its options: a
+lookup pinned to a chosen first hop. The trial needs that one addition, read-only.
+Where the node gets a destination "known to lie beyond the candidate" outside a
+fixture is open question 9. No fleet-wide promotion rule is written until the trial
+has produced evidence for one.
+
+A failed dial or a refused promotion leaves every incumbent as it was.
 
 This changes the fill's ceiling on every relay by 2. That is a cost paid all the time
-for a benefit that matters only in a split. It is open question 2.
+for a benefit that matters only in a split. It is open question 2. Sharing ONE slot in
+sequence would halve the cost, but 5.7 samples a returner only while the bridge holds
+a channel to it; one slot must first be shown to keep signaling available.
 
 ### 5.7 A usable introduction
 
@@ -295,8 +321,13 @@ in this note are design until that fixture runs.
 19. A relay with region roles armed in region 0x88 whose first peer is in 0x88: no
     unhandled `REGION_UNPOPULATED`, seeds usable at once, and the subscription seats
     when a peer in 0x89 is known.
-20. The capped two-component fixture, once with a retired sample entry and once with
-    a return that yields only same-component peers. Pass requires an authenticated
+20. The capped two-component fixture, with destinations known in advance so the path
+    that answered can be verified. Four cases: a retired sample entry; a candidate
+    from the node's OWN component, which must be released; a candidate whose reach
+    ends when the channel to the bridge closes, which must be released; and a
+    candidate that adds lasting reach, which must be promoted. In each refusal case
+    every incumbent is still held afterwards. Pass on the last case requires an
+    authenticated
     crossing that survives, then fresh readers through BOTH doors that hold one
     upstream, receive the replay, and receive the same new publication. Peer ids of
     both sides are recorded before and after, droplets and bridges included where
@@ -311,9 +342,10 @@ in this note are design until that fixture runs.
 
 ## Open questions
 
-1. David: for the first trial, random among seeds and entries from listed bridge
-   authors (both reviewers), or random among every entry in the directory (the
-   statement of 2026-12-06)?
+1. David: which bridges may the timer dial? Three choices. Seeds only, which is what
+   the testnet can run today with its directory off and is Aster's recommendation for
+   the first run. Seeds and entries from listed bridge authors, which is Orion's.
+   Every entry in the directory, which is the statement of 2026-12-06.
 2. David, Aster, Orion: a fill ceiling of M − 2 on every relay, all the time. Aster
    asked for one accounted slot; Orion showed the return needs two. Is two the
    price, or should the channel to the bridge and the exploratory dial share one
@@ -325,6 +357,8 @@ in this note are design until that fixture runs.
 6. Who keeps the list of bridge authors, and how does a relay learn a change to it?
 7. The skew allowed on an entry's timestamp.
 8. The timeout on the retirement acknowledgment.
+9. Outside a fixture, how does a node name a destination that lies beyond a candidate
+   it has only just met? The trial uses known destinations; production has none.
 
 ## Rollout
 
