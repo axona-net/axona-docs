@@ -480,6 +480,19 @@ is not "done", and "the tool said ✓" is not "verified".
   been read once), a git auto-maintenance run hung 13 minutes after a commit, and a stray
   `refs/heads/main 2` appeared in the kernel checkout. Commit with
   `git -c maintenance.auto=false`, and put a perl alarm on any git network call.
+- A bridge's `/healthz` with a query string answers 404 `not found`. On 2026-12-10 a watch
+  that added `?t=<now>` as a cache-buster printed both bridges "down" while both served
+  200. Read `/healthz` bare, or send `Cache-Control: no-cache` as a header.
+- In `ops/fleet.sh status`, the fifth column is the kernel in the host's CHECKOUT, not the
+  kernel its relays run. After the pull and before the restart they differ. On
+  2026-12-10 a watch that read column five reported m1 and axona-linux on 4.171.0 while
+  both still ran 4.170.0. The running kernel is the last column.
+- The dht-sim sync's kernel smoke `buildAxonTree localize` failed once and passed on the
+  rerun over the same vendored tree at 4.170.0 (2026-12-09) and again at 4.171.0
+  (2026-12-10: subs 40, edges 0). Cause unconfirmed; both logs are in
+  `ops/evidence-4166/`. The rule holds: commit only after a run whose gates all pass, and
+  test the sync's exit status before the commit. The 4.170.0 commit was pushed after
+  the FAILED run because nothing stood between the steps.
 
 ## What this procedure does not cover
 
