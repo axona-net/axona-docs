@@ -7,6 +7,39 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.170.0 → 4.171.0, relay 0.216.0, bridge 2.206.0 — a node that loses its bridge goes back early, at a time of its own (2026-12-10)
+
+**Built on David's word ("Build the early return when a node loses its bridge, but make it staggered so that we don't have all nodes reconnecting at once") and released on it ("Release 4.171.0 and deploy everywhere"). Tag v4.171.0 at fa740b9; relay 0.216.0 at ca44f1c, carrying the vendored kernel 4.171.0; bridge 2.206.0 at 290675d; axona-chat 0.120.0 at 4b814ba; axona-share 0.73.0 at b942df9; axona-portal 0.50.0 at 39292fd; dht-sim 0.156.0 at f69b983. `ops/release.sh check 4.171.0` printed COMPLETE at 01:24Z and again at 01:56Z.**
+
+When a bridge restarts, how long is a node without it? On 4.170.0 a node went back to a bridge only on its regular return, which runs once every 20 minutes at a phase each node draws for itself. A node could wait close to 20 minutes. The obvious fix, going back at once, sends every node that held the bridge at the same restarting bridge in the same second.
+
+What it is NOT: a change to the regular return, which keeps its 20-minute period. It is NOT the socket redial, the separate path by which a node with fewer than three peers reconnects its bridge socket, in about 1 s on testnet. It is NOT a change to the bridge; bridge 2.206.0 is 2.205.0 carrying the new kernel. And the bridges still refuse kernels below 4.170.0. The floor did not move.
+
+What changes, ON by default:
+
+- 4.171.0: when a node loses a bridge it held, it schedules ONE extra return. A bridge here is an id in the bridge region 0xff, the bridge its socket is attached to, a standing bridge, or an id that answered one of the node's returns. The loss counts whether the bridge's channel dies or the bridge announces its own departure with `peer-leaving`, as it does on a restart.
+- The delay is 30 s plus a draw spread evenly over 10 minutes, so it lands between 30 s and 10 min 30 s. Each node draws its own. 48 relays drawing over 10 minutes land about one every 12.5 s on average, and a given draw can still put two together.
+- A second loss while one return is waiting joins it. A loss within 10 minutes of the last early return draws nothing. No early return is drawn when the regular return comes sooner. Stopping the node cancels a waiting one.
+- `bridgeReturn.early: false` turns it off. `bridgeReturnStatus().early` carries the counters (lost, scheduled, ran, coalesced, cooledDown, regularSooner), and relay 0.216.0 writes them into its health dump.
+
+The first build missed the commonest case. On testnet at 00:35Z bridge B2 restarted and its relays logged `peer-leaving` and nothing else: the departure path drops the bridge without passing the place where a dead peer is handled, and that was the only place the early return was hooked. A restart for a deploy is exactly how a node loses its bridge, so the second commit hooks the departure path too.
+
+The test that counts, on testnet with the production period: six relays on 0.216.0, B2 restarted at 00:45:15Z. Its three relays logged `peer-leaving` and drew 69,533 ms, 87,977 ms and 190,096 ms. Their returns ran at 00:46:25Z, 00:46:43Z and 00:48:25Z, each bound in about 1 s, and each relay's counters read lost 1, scheduled 1, ran 1. The two halves of the testnet fleet, apart since the relays restarted, joined into one. By the way, the three relays had already got B2's socket back through the redial, so each return bound to the other testnet bridge. Three draws are three draws: they show the stagger works, NOT how a fleet of 48 spreads.
+
+Tests: the new fence `fence_bridge_return_early` has 28 checks, among them a bridge-region node sending `peer-leaving` over the simulated network. With the death hook removed 7 checks fail; with the departure hook removed one fails. `npm test` passed 362 of 362.
+
+Where it runs, each read back on 2026-12-10. Both production bridges answer ok on 2.206.0 / 4.171.0, east from 01:20:03Z and west from 01:20:34Z. By 01:53:31Z the relays ran 4.171.0 on Air 6 of 6, M1 8 of 8, Linux 5 of 5 and Windows 20 of 20, every host at its count. The four droplets pulled it between 01:47:42Z and 01:48:15Z and restarted 3, 2, 2 and 2 units between 01:48:33Z and 01:50:08Z; their version is INFERRED from that, not seen. axona.chat serves the bundle built here, axona-share serves five `?v=4.171.0` tags, and the simulator serves kernel 4.171.0. axona.bot's seat restarted onto 4.171.0 at 02:57Z; the other seats were not restarted and their versions were not read. Testnet bridge B1 was not moved. Howard was told on issue 78.
+
+After the roll the relays were one mesh of 48 with one root for #council and one for #jokes, both now on Windows relays, and a fresh reader through each bridge received the same messages. At 02:08Z the east bridge held 39 mesh channels and the west bridge 5. West held 3 at 01:15Z, before the release reached it, so the release did not make it thin; why it fills slowly has not been read.
+
+What went wrong during the promotion. The simulator's sync failed one kernel test, a regional tree with 40 subscribers and no edges, and passed every test on the rerun over the same files. The same test did the same at 4.170.0. Cause unconfirmed. Two of the bot's own watches misread the release: one put a query string on `/healthz`, which answers 404, and reported both bridges down while both served; one read the kernel in each host's checkout instead of the kernel its relays run, and reported M1 and Linux done while both still ran 4.170.0. Both are now traps in the release procedure.
+
+What this does not establish: that the early return works on production. The production bridges restarted at 01:20Z, BEFORE any relay ran 4.171.0, and no production bridge has restarted since. The proof is the next bridge restart: every relay that held it logs `bridge-return-early` with its own delay, and the returns arrive spread across 30 s to 10 min 30 s instead of together. Until that log has been read, the claim rests on three testnet relays and the fence.
+
+Entries for kernels 4.163.0 and 4.165.0 to 4.170.0 are not written yet.
+
+---
+
 ## kernel 4.157.0 → 4.159.0, relay 0.206.0, bridge 2.195.0 — a merge that finishes leaves nothing behind to block the next one (2026-11-24)
 
 **Released on David's word ("Let's move all testnet and production to 4.159.0.", and for the last relays "Roll everything to 4.159.0"), kernel 4.159.0, code only: nothing is armed by this release. Tag v4.159.0 at 67aafcf; relay 0.206.0 at f7ff477, carrying the vendored kernel 4.159.0; bridge 2.195.0 at c166fc7; axona-chat 0.115.0 at acd30a1; axona-share 0.69.0 at 67713dd; axona-portal 0.46.0 at e206f0c; dht-sim 0.152.0 at 77d563e. `ops/release.sh check 4.159.0` printed COMPLETE at 17:54Z.**
