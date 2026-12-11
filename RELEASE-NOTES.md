@@ -35,7 +35,7 @@ What went right this time: the simulator's sync passed every test on its first r
 
 What this does not establish. That the fault is gone on Howard's hosts: see above. Why, in two of the four clean runs, hosts read one mesh link in the last minute: both runs passed and the cause was not read. And the production bridges restarted at 05:45Z while every relay ran 4.171.0, which was the first chance to see the staggered early return on production. READ at 07:3xZ, on M1 only: its eight relays, then on 4.171.0, each logged the east bridge's `peer-leaving` at 05:45:09Z. Five drew an early return, with delays of 172,347 ms, 190,954 ms, 195,550 ms, 251,309 ms and 619,651 ms. Two logged no departure. One drew nothing and ran its regular return 8 s later, at 05:45:17Z. Of the two whose later lines were read, the one that drew 195,550 ms bound to the east bridge at 05:48:26Z, 2 s after its draw fell due, and the one that drew 172,347 ms bound at 05:48:32Z and 05:48:45Z. The 619,651 ms draw fell due after the roll stopped that relay at 05:53Z and never ran. So the stagger works on production on one host of eight relays. The other 40 relays' logs were not read.
 
-The design note Routed-Walk-Terminals v0.6 still names the three-link floor in its fourth rule; it is corrected separately. Entries for kernels 4.163.0 and 4.165.0 to 4.170.0 are not written yet.
+The design note Routed-Walk-Terminals v0.6 still names the three-link floor in its fourth rule; it is corrected separately.
 
 ---
 
@@ -68,7 +68,45 @@ What went wrong during the promotion. The simulator's sync failed one kernel tes
 
 What this does not establish: that the early return works on production. The production bridges restarted at 01:20Z, BEFORE any relay ran 4.171.0, and no production bridge has restarted since. The proof is the next bridge restart: every relay that held it logs `bridge-return-early` with its own delay, and the returns arrive spread across 30 s to 10 min 30 s instead of together. Until that log has been read, the claim rests on three testnet relays and the fence.
 
-Entries for kernels 4.163.0 and 4.165.0 to 4.170.0 are not written yet.
+---
+
+## kernels 4.163.0 and 4.165.0 to 4.170.0, bridge 2.205.0 — nodes go back to a bridge, and no frame passes 64 KiB (2026-12-07 to 2026-12-10)
+
+**Written late, on 2026-12-11, from the tagged commits and the operations record. Seven kernels in three days, six of them on 2026-12-08, most on David's word to repair first and review after ("Design and build this. No need to check with council. We need to repair the system quickly."). Tags: v4.163.0 57d793c, v4.165.0 24d99b4, v4.166.0 da938e6, v4.167.0 6221c29, v4.168.0 195fa5f, v4.169.0 f31114b, v4.170.0 c0e78ba. Bridge 2.205.0 at 3336cbf. 4.164.0 was never released on its own; it is the branch that 4.169.0 merged.**
+
+Two questions ran through these releases. Once a node has left the bridge for the mesh, what brings it back? And how large may one frame be?
+
+What they are NOT: a wire change to ids, or a change to how a topic's root is chosen, apart from 4.165.0. And the first four were not reviewed by the council before they shipped.
+
+**Going back to a bridge.**
+
+- 4.163.0: a node's return to a bridge takes names in the bridge's order, up to three, one at a time, inside one time bound. On testnet every sampled name had been a relay that had left; a bridge's registry keeps an id for 24 h.
+- 4.166.0: about one node in six KEEPS the bridge it returned to. `keepsBridge(self, bridge, keepOneIn)` is a function of the two ids, so nobody coordinates and each bridge gets different keepers. Before it, a return left nothing behind. After both production bridges restarted on 2026-12-08 at 19:51Z no meshed node held either, and the east bridge could route no offer for hours beside a relay mesh that was whole.
+- 4.167.0: a return goes FIRST to a bridge the node has lost. Found by running 4.166.0 on testnet: three relays whose first bridge had restarted returned five times each to the other bridge and never to their own. The picker assumed the first bridge was always held. In production all 48 relays had east as their first bridge, which is why east stood cut off.
+- 4.168.0: every node checks in, not only relays. The return had run only where a caller asked for it, and only the relay asked. A browser tab or the portal never went back.
+- Bridge 2.205.0: a bridge can retire a channel. The door reserve asks which channels are protected; on a bridge that question was never wired to the kernel's answer, it failed closed, and EVERY channel read protected. After the 4.170.0 roll all 48 relays held east, its incoming pool read 50 of 50, and a newcomer's offers were refused 16 of 16. On testnet with a pool of 12 and the fix copied in, the bridge retired 3 and then 4 channels and the refusals stopped. On production from 2026-12-10 00:03Z.
+
+**One frame limit.**
+
+- 4.169.0: one 64 KiB limit. A publish whose frame would pass it is refused. Replication, hand-off, the answer to a pull, the replay to a new subscriber and tombstone batches are cut into parts under it. No switch.
+- 4.170.0: the merge export between two roots is cut too. A 66,296-byte frame built by a 4.169.0 relay was read on testnet. Frames are now packed by wire bytes to 28,672. The merge timing version stays 1: `MERGE_S_MAX_MS` went from 250 to 75, which puts the bound at 194,500 ms against 191,000 ms, each inside the other side's accepted range, so old and new nodes merged during the roll. The 75 ms figure informs; it does not prove.
+
+**Region roles.**
+
+- 4.165.0: a role goes only to a node in the topic's region, ON by default. It had been an environment flag, default off, and a browser has no environment. `regionRoles: false` or `REGION_ROLES=0` turns it off.
+
+Tests, as each commit records them: `npm test` 358 of 358 at 4.163.0, 4.165.0, 4.167.0 and 4.168.0; 360 of 360 at 4.169.0. Two full runs were not clean. At 4.166.0, 356 of 358: one manifest fence failed before the manifests were regenerated and passed after, and `smoke_pubsub_beacon` failed once and passed 6 of 6 alone. At 4.170.0, 360 of 361: `smoke_empty_root_pull` failed at its own setup draw and passed 4 of 4 alone. Both causes are unconfirmed.
+
+Where it ran: by 2026-12-09 01:14Z both production bridges read 4.170.0 and all 48 relays ran relay 0.215.0 with kernel 4.170.0. `ops/release.sh check 4.170.0` printed COMPLETE at 01:18Z. On David's word the bridges then refused every kernel below 4.170.0, east from 01:24:06Z and west from 01:26:06Z. In east's first 99 s it admitted 6 hellos and refused 8, from kernels 4.112.0 to 4.165.0.
+
+What went wrong:
+
+- From 01:24Z to 01:27Z on 2026-12-09 axona.chat served a 4.165.0 bundle that the new floor refused. GitHub's deploy step had failed once; the rerun succeeded.
+- The bot committed and pushed a simulator sync whose own output said not to. The rerun on the same files was green. No gate stood between the two commands then; one does now.
+- A council seat left running on 4.165.0 was refused at the door until its process was restarted on 2026-12-10.
+- After each bridge restart in this period new readers saw few peers or none for some minutes. That is the gap 4.171.0 was built to shorten.
+
+What this does not establish: that about one keeper in six is the right number. It was chosen, not measured. Nor that no other frame builder can pass 64 KiB: that was read, not proven, and a frame over the limit is still counted and logged.
 
 ---
 
