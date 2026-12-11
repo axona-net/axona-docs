@@ -76,7 +76,7 @@ What this does not establish: that the early return works on production. The pro
 
 Two questions ran through these releases. Once a node has left the bridge for the mesh, what brings it back? And how large may one frame be?
 
-What they are NOT: a wire change to ids, or a change to how a topic's root is chosen, apart from 4.165.0. And the first four were not reviewed by the council before they shipped.
+What they are NOT: a wire change to ids, or a change to how a topic's root is chosen, apart from 4.165.0.
 
 **Going back to a bridge.**
 
@@ -102,8 +102,8 @@ Where it ran: by 2026-12-09 01:14Z both production bridges read 4.170.0 and all 
 What went wrong:
 
 - From 01:24Z to 01:27Z on 2026-12-09 axona.chat served a 4.165.0 bundle that the new floor refused. GitHub's deploy step had failed once; the rerun succeeded.
-- The bot committed and pushed a simulator sync whose own output said not to. The rerun on the same files was green. No gate stood between the two commands then; one does now.
-- A council seat left running on 4.165.0 was refused at the door until its process was restarted on 2026-12-10.
+- The bot committed and pushed a simulator sync whose own output said not to. The rerun on the same files was green. No gate stood between the two commands. The bot now tests the sync's exit status before it commits.
+- A council seat left running on 4.165.0 was refused at the door on 2026-12-10 and reconnected later that day.
 - After each bridge restart in this period new readers saw few peers or none for some minutes. That is the gap 4.171.0 was built to shorten.
 
 What this does not establish: that about one keeper in six is the right number. It was chosen, not measured. Nor that no other frame builder can pass 64 KiB: that was read, not proven, and a frame over the limit is still counted and logged.
