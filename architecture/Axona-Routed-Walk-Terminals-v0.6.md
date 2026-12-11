@@ -212,7 +212,8 @@ production transport implements it:
 - the web composite, which browsers AND relays run (`axona-relay/src/relay.js:20` imports
   `transport/web/index.js`): `meshBoundCount() >= SERVE_MESH_FLOOR` and `bridgeState` is
   not door-only. `meshBoundCount` exists (`index.js:1478` to `:1485`; zero means
-  bridge-only) and `graduationMeshFloor` is 3 (`:170`).
+  bridge-only). Since kernel 4.172.0 the floor is `serveMeshFloor`, 2 (`:181`, read by
+  `servingCapable` at `:1810`); `graduationMeshFloor` stays 3 (`:172`).
 - the bridge's embedded node: `admission.seated` and not `neverRoot`. Both production
   bridges run `BRIDGE_NEVER_ROOT=0` and hold roles; east held four at 02:00Z.
 - any transport without the method: `connect.js:263` already treats a missing
@@ -224,9 +225,20 @@ production transport implements it:
   today. The branch is fenced on its own so that if one appears, the log line and the
   fence say what was admitted and why.
 
-`SERVE_MESH_FLOOR` and the graduation floor are the same number today, by choice, since
-the floor is already the kernel's idea of meshed. Orion's ask whether they should
-diverge stays open; a divergence is one constant, not a design change.
+AMENDED 2026-12-11, kernel 4.172.0. `SERVE_MESH_FLOOR` and the graduation floor were the
+same number, 3, from 4.110.0 to 4.171.0. They diverged on David's word: "keep the gate
+only for nodes with less than two mesh links." The serve floor is 2. Graduation stays 3.
+
+Why 3 failed (issue 78): in a region of three hosts a host has at most two links to
+other hosts, so the host closest to a topic declined the walk and handed it on. The node
+it handed to routed by distance, back to the host that had declined. One traced run
+handed a walk back 7,866 times and the subscribe never landed. On Howard's test, run on
+one Mac, 9 of 17 full-size runs failed at floor 3 and 4 of 4 were clean at floor 2.
+
+Why 2 and not 0: a node with two links has a way out that is not the way the message
+came in. A node with one link or none still declines and uses the capable fallback hop.
+What would make 2 wrong: a node class that must serve at one link, which is a region of
+two nodes.
 
 **Terminal.** A node declares itself terminal only if `servingCapable()`. A node that
 fails the test and holds nothing closer forwards to its closest serving-capable peer. For
@@ -418,7 +430,7 @@ so no attempt ever finishes in its old mode over a new channel.
 |---|---|---|---|
 | `LOOKAHEAD_MS` | 1500 | A round budget; replies today arrive inside one hop's time | A fleet where a closer reply takes longer than a hop |
 | `PATH_MEMORY` | 8 | The loop seen is two nodes; eight covers four such pairs | A cycle longer than eight that greedy cannot leave |
-| `SERVE_MESH_FLOOR` | 3 | The graduation floor, already the kernel's idea of meshed | A node class that serves at one or two peers |
+| `SERVE_MESH_FLOOR` | 2 (3 until 4.171.0) | Two links: a way out that is not the way in. Graduation stays 3 | A node class that serves at one peer: a region of two nodes |
 | `REWARM_MAX_MS` | 600000 | Ten minutes, the Hold-and-Fill re-contact period | A mesh that should recover faster after a storm |
 | `BRIDGE_SIGNAL_RATE` | 600/min | Chrome tabs at the same door ran 150 to 250/h; Safari 5699 | A legitimate burst at join of a large list |
 | `HOP_ACK_MS` | 1000 | Terminal walks measured 89 to 1242 ms end to end | A hop that takes longer to hold a frame than a walk takes today |
