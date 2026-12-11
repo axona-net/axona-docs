@@ -23,7 +23,7 @@ What changes, ON by default:
 - `serveMeshFloor: 3` restores the old floor for one node.
 - Relay 0.217.0 and bridge 2.207.0 are their predecessors carrying the new kernel.
 
-The test that counts is Howard's own command from 2026-12-08, run by hand on one Mac: a local bridge, three hosts, two passes per run. On 4.171.0, 9 of 17 full-size runs failed. With the floor at 2, 4 of 4 runs were clean: 8 passes, each with 0 mismatched of 13,727. Four runs against a fault that struck about half the time leave about a 1 in 13 chance of four clean runs by luck (8 in 17, to the fourth power). Howard's run on his own hosts is the proof and it has not come back.
+The test that counts is Howard's own command from 2026-12-08, run by hand on one Mac: a local bridge, three hosts, two passes per run. On 4.171.0, 9 of 17 full-size runs failed. With the floor at 2, 4 of 4 runs were clean: 8 passes, each with 0 mismatched of 13,727. Four runs against a fault that struck about half the time leave about a 1 in 20 chance of four clean runs by luck (8 in 17, to the fourth power). Howard's run on his own hosts is the proof and it has not come back.
 
 Tests: the new fence `fence_serve_floor_two` has 6 checks. The real web composite at 0, 1, 2 and 3 links reads incapable, incapable, capable, capable. The issue-78 topology, three hosts with the two outer ones unlinked and a bridge-region node, ends its walk at the closest host at floor 2 and at no host at floor 3. With the default put back to 3 the first check fails. `npm test` passed 363 of 363.
 
