@@ -7,6 +7,38 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.171.0 → 4.172.0, relay 0.217.0, bridge 2.207.0 — a node with two mesh links may hold a root (2026-12-11)
+
+**Built on David's word ("keep the gate only for nodes with less than two mesh links") and released on it ("Release 4.172.0 and tell Howard"). Tag v4.172.0 at 6f63665; relay 0.217.0 at 2d44ba4, carrying the vendored kernel 4.172.0; bridge 2.207.0 at 48d0a2e; axona-chat 0.121.0 at 36a158b; axona-share 0.74.0 at 0d062d8; axona-portal 0.51.0 at 574eb09; dht-sim 0.157.0 at ca8ce35. `ops/release.sh check 4.172.0` printed INCOMPLETE with 10 rows at 05:28:14Z, before the first step, and COMPLETE at 05:48:35Z and again at 05:59:29Z.**
+
+Why did a subscriber in Howard's three-host region miss messages on some topics, on about half the runs? Issue 78. Since 4.110.0 a node may end a routed walk, and so hold a topic's root, only with three bound mesh links. In a region of three hosts a host has at most two links to other hosts. It reaches three only while a test node happens to be bound to it.
+
+So the host closest to a topic, sitting at two links, declined the subscribe and handed the walk on, to the bridge or to a host that had three. That node routed by distance, and the closest node it knew was the host that had just declined. In one traced run the walk was handed back 7,866 times. The subscribe never landed. The publish then rooted on a farther host that did have three links, and the subscriber, attached nowhere, saw nothing.
+
+What it is NOT: a change to graduation. A browser node still needs three mesh links before it leaves the bridge. It is NOT a removal of the gate: a node with one link or none still declines and hands the walk on. It is NOT a wire change, and the bridges' kernel floor stays at 4.170.0.
+
+What changes, ON by default:
+
+- 4.172.0: the serve floor is two bound mesh links. `serveMeshFloor` defaults to 2 and `servingCapable()` falls back to 2. David's reason: a node with two links has a way out that is not the way the message came in.
+- `serveMeshFloor: 3` restores the old floor for one node.
+- Relay 0.217.0 and bridge 2.207.0 are their predecessors carrying the new kernel.
+
+The test that counts is Howard's own command from 2026-12-08, run by hand on one Mac: a local bridge, three hosts, two passes per run. On 4.171.0, 9 of 17 full-size runs failed. With the floor at 2, 4 of 4 runs were clean: 8 passes, each with 0 mismatched of 13,727. Four runs against a fault that struck about half the time leave about a 1 in 13 chance of four clean runs by luck (8 in 17, to the fourth power). Howard's run on his own hosts is the proof and it has not come back.
+
+Tests: the new fence `fence_serve_floor_two` has 6 checks. The real web composite at 0, 1, 2 and 3 links reads incapable, incapable, capable, capable. The issue-78 topology, three hosts with the two outer ones unlinked and a bridge-region node, ends its walk at the closest host at floor 2 and at no host at floor 3. With the default put back to 3 the first check fails. `npm test` passed 363 of 363.
+
+Where it runs, each read back on 2026-12-11. Both production bridges answer ok on 2.207.0 / 4.172.0, east from 05:45:12Z and west from 05:45:42Z. At 05:57:03Z the relays ran 4.172.0 on Air 6 of 6, M1 8 of 8, Linux 5 of 5 and Windows 20 of 20; the Windows roll transcript ends RESULT=OK. The four droplets received the kernel between 05:51:07Z and 05:51:44Z and each of their 3, 2, 2 and 2 units is active and started after it; their version is INFERRED from that. axona.chat serves the bundle built here, axona-share serves five `?v=4.172.0` tags, and the simulator serves kernel 4.172.0. axona.bot's seat restarted at 05:55:53Z from the checkout that carries 4.172.0; the other seats were not restarted. Testnet bridge B2 runs 2.207.0; B1 was not moved. Howard was told on issue 78 at 05:32Z.
+
+After the roll, at 05:57:24Z, the relays were one mesh of 48 and a fresh reader through each bridge received the same messages on #council and on #jokes. #jokes had one root, on M1. No relay reported itself root of #council; three relays held it as backups with replicas under 5 s old at 06:21Z, so its root was alive on a node that is not a relay. Which node was not identified.
+
+What went right this time: the simulator's sync passed every test on its first run. At 4.170.0 and 4.171.0 one test failed first and passed on the rerun.
+
+What this does not establish. That the fault is gone on Howard's hosts: see above. Why, in two of the four clean runs, hosts read one mesh link in the last minute: both runs passed and the cause was not read. And the production bridges restarted at 05:45Z while every relay ran 4.171.0, which was the first chance to see the staggered early return on production. Those relay logs have not been read.
+
+The design note Routed-Walk-Terminals v0.6 still names the three-link floor in its fourth rule; it is corrected separately. Entries for kernels 4.163.0 and 4.165.0 to 4.170.0 are not written yet.
+
+---
+
 ## kernel 4.170.0 → 4.171.0, relay 0.216.0, bridge 2.206.0 — a node that loses its bridge goes back early, at a time of its own (2026-12-10)
 
 **Built on David's word ("Build the early return when a node loses its bridge, but make it staggered so that we don't have all nodes reconnecting at once") and released on it ("Release 4.171.0 and deploy everywhere"). Tag v4.171.0 at fa740b9; relay 0.216.0 at ca44f1c, carrying the vendored kernel 4.171.0; bridge 2.206.0 at 290675d; axona-chat 0.120.0 at 4b814ba; axona-share 0.73.0 at b942df9; axona-portal 0.50.0 at 39292fd; dht-sim 0.156.0 at f69b983. `ops/release.sh check 4.171.0` printed COMPLETE at 01:24Z and again at 01:56Z.**
