@@ -27,7 +27,7 @@ How many places would have to read a routing id, and where are they?
 
 It is NOT a list of sites that must change. It is a list of lines that MATCH. Sorting them
 into "must read a routing id", "must stay on true ids" and "not an id at all" is a READ of
-each line. That read is done for three columns of seven.
+each line. That read is done for six columns of seven.
 
 It is NOT the static fence. The fence fails a build. This counts.
 
@@ -189,7 +189,48 @@ imports and exports, and 8 are the bodies of three helpers: `clz264` in `utils/h
    production is NOT read.
 4. **The bridge's 16 groups:** not traced.
 
-NOT yet read: the region byte, region rule, fold and 0xFF columns.
+### Fourth batch: the region byte, 0xFF and fold columns
+
+**Region byte, 33 lines.**
+
+- 13 are imports, exports and the helper bodies (`extractS2Prefix`, `s2PrefixOfHex`,
+  `regionOf`).
+- 5 apply the role rule and would compare GROUPS: `_assertRegionPopulated` at
+  `dht/AxonaPeer.js:5002`, `:5003`, `:5044`, `:5077`, and `pubsub/regionRoles.js:50`.
+- 3 put a region in an error or a log and stay on the true byte: `AxonaPeer.js:4943`,
+  `regionRoles.js:86`, `:124`.
+- 1 tests for a bridge and stays on the true byte: `AxonaPeer.js:2297`.
+- 3 take a region FROM an id to mint with: `AxonaPeer.js:4525` (a topic with no region
+  takes this node's), `:4559` (a 66-hex topic string becomes a descriptor), and
+  `pubsub/metrics.js:70` (a metric topic inherits its data topic's byte). All three hand
+  on an INTEGER. Under the design's §1 an integer is mint version 1 and is folded. So
+  the metric topic of a version-2 topic in 0x8a would be minted in 0x89, away from its
+  data topic. These three sites must emit the `c8a` form when the byte they read is not
+  its own fold. The design does not say so yet.
+- 3 label a mesh peer's region for the transport's degree accounting
+  (`transport/web/index.js:555`, `:558`, `transport/web/mesh.js:350`), and 3 in the
+  bridge do the same for anchors and diversity (`anchor_select.js:138`,
+  `server.js:660`, `identity.js:82`, the last a check that the kernel gave the bridge
+  the byte it asked for). Whether diversity is counted by cell or by group is a choice
+  the design has not made.
+- 2 in the bridge read a candidate's `region` field and slice no id
+  (`anchor_select.js:38`, `:71`).
+
+**0xFF, 9 lines.** One is a byte mask in `std/chunk.js` and no id. The other 8 are the
+bridge region's constant and its uses in the bridge's identity and mesh sample. All stay
+as they are.
+
+**Fold at mint, 28 lines.**
+
+- 7 are imports and exports.
+- 13 are the fold table and its helpers in `utils/region-names.js`. This is what the
+  design freezes as `FOLD_V1`.
+- 6 are the mint sites the design changes: `identity/index.js:94` and `:331`,
+  `identity/nodeid.js:38` and `:40`, `pubsub/post.js:202` and `:205`.
+- 2 are in the bridge directory (`bridge_directory.js:120`, `:131`), which keys its
+  entries by folded region. Not read further.
+
+NOT yet read: the region rule column, 48 lines.
 
 ## What the count says
 
@@ -214,5 +255,5 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Finish the read: the four other columns. Measure what finding 3 costs before anyone acts on it. The result is
+Finish the read: the region rule column. Measure what finding 3 costs before anyone acts on it. The result is
 the allowlist for the fence and the call list for `utils/regionMap.js`.
