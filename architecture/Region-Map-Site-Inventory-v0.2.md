@@ -130,8 +130,8 @@ Read 2026-12-12, each with the function around it where the line alone did not s
 - **1 builds a probe target** and compares nothing: `:3064`, the bit flip in band
   discovery, which the design leaves as it is.
 
-The XOR column is now read whole: 99 lines, of which 4 are not ids, 1 must stay on true
-ids, 2 are the shared helpers, 1 builds a probe target and 91 are distances or strata.
+The XOR column is now read whole: 99 lines, of which 3 are not ids, 1 must stay on true
+ids, 2 are the shared helpers, 1 builds a probe target and 92 are distances or strata.
 
 NOT yet read: every line of the other six columns.
 
