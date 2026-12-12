@@ -169,10 +169,24 @@ imports and exports, and 8 are the bodies of three helpers: `clz264` in `utils/h
    3, which is band 0. `clz264` on two ids in one region gives 8 or more, which is band 2
    or 3.
 
-   What follows IF full-width ids reach those calls: a peer admitted through the gate and
-   later found dead is replaced from band 0, the far band, and not from its own. I have
-   NOT confirmed the id width at run time, NOT measured how often `:8001` fires, and NOT
-   checked whether another path rewrites the stratum after the seed insert.
+   **Confirmed 2026-12-12 22:0xZ, in source and by arithmetic:**
+   - Ids are 264 bits: `ID_BITS` prints 264 and a node id is 66 hex digits. A node's id
+     is set by `asId` (`dht/DHTNode.js:30`) and `gatePreflight` requires a bigint sponsor.
+   - A stratum is assigned in one place, the `Synapse` constructor. Five sites construct
+     one (`:3887`, `:7127`, `:7286`, `:8070`, `:8109`). Nothing rewrites it afterwards.
+   - For 10,000 random ids in region 0x89 against one real 0x89 node id, `_clz` put
+     9,382 in band 0, 583 in band 1 and 35 in band 2. `clz264` put every one in band 2
+     or 3. The two agreed on 35 of 10,000.
+
+   So a synapse made by `_seedInsert` or by the non-binding admit carries a band that is
+   wrong for almost every same-region peer, for as long as it lives.
+
+   What that COSTS is not measured. The wrong band is read only when a lookup finds that
+   synapse dead (`:7968`) and asks `_localCandidate` for a replacement in bands 0 to 3 of
+   the leading-zero count. In a fleet where every relay is in one region, I would expect
+   that search to find no relay and return nothing, so the dead synapse goes unreplaced
+   by this path. That expectation is NOT tested, and how often `:7968` fires on
+   production is NOT read.
 4. **The bridge's 16 groups:** not traced.
 
 NOT yet read: the region byte, region rule, fold and 0xFF columns.
@@ -200,5 +214,5 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Finish the read: the four other columns. Confirm finding 3 at run time before anyone acts on it. The result is
+Finish the read: the four other columns. Measure what finding 3 costs before anyone acts on it. The result is
 the allowlist for the fence and the call list for `utils/regionMap.js`.
