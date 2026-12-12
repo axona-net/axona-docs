@@ -350,6 +350,15 @@ is not "done", and "the tool said ✓" is not "verified".
 
 ## Traps the tools do not absorb, each of which cost a wrong result once
 
+- A Mac's boot job must carry `AbandonProcessGroup`. Without it launchd ends every relay
+  the job started when the job's script exits. The Air rebooted on 2026-12-11 14:01Z, its
+  boot job started 6 relays, and all 6 logs end at 14:05:48Z, the second the job exited;
+  the host ran 0 of 6 for 29 h 37 min. `ops/fleet.sh boot-install` writes the key since
+  2026-12-12. An install on a host already at target proves NOTHING about this: only a run
+  that starts relays does. Test it by installing on a host at 0.
+- `ops/fleet.sh dump` on a droplet returns peers and NO roles. A topic whose root sits on a
+  droplet relay looks rootless in the dumps. Read the droplet's own journal after
+  `relay-dump.sh` before saying a topic has no root on a relay.
 - A commit made on a feature-branch checkout and pushed with `git push origin main` pushes
   nothing and says "Everything up-to-date". Push `<branch>:main`.
 - Two shell calls issued in parallel share one working directory; the second may run in
