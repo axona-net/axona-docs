@@ -27,7 +27,7 @@ How many places would have to read a routing id, and where are they?
 
 It is NOT a list of sites that must change. It is a list of lines that MATCH. Sorting them
 into "must read a routing id", "must stay on true ids" and "not an id at all" is a READ of
-each line. That read has begun and is not finished.
+each line. That read is done for one column of seven.
 
 It is NOT the static fence. The fence fails a build. This counts.
 
@@ -114,8 +114,26 @@ I read every XOR line outside `dht/AxonaPeer.js`, 47 lines.
   layer's root election, root claim, merge, repair and write-flight code, in
   `dht/NeuronNode.js` and `dht/DHTNode.js`, and five in the bridge's embedded node.
 
-NOT yet read: the 52 XOR lines in `dht/AxonaPeer.js`, and every line of the other six
-columns.
+### Second batch: the 52 XOR lines in `dht/AxonaPeer.js`
+
+Read 2026-12-12, each with the function around it where the line alone did not say.
+
+- **41 are distances** between an id and a target, a topic, a caller or this node: the
+  routing handlers, the fill order (`:2925`), retention ranking, the host neighbourhood
+  check, the two-hop pick, the greedy and fallback hops, `findKClosest`, `routeMessage`,
+  the recruit pick (`:7862`), `onDirectMessage` and the walk's closest-visited result
+  (`:8297`). All would read routing ids.
+- **9 are strata** taken from a distance: `:3885`, `:4102`, `:4214`, `:7126`, `:7285`,
+  `:7325`, `:7983`, `:7992`, `:8108`. All would read routing ids.
+- **1 is an identity test** and must STAY on true ids: `:6427`, "a first hop that sits
+  exactly on the target wins", written as XOR equal to zero.
+- **1 builds a probe target** and compares nothing: `:3064`, the bit flip in band
+  discovery, which the design leaves as it is.
+
+The XOR column is now read whole: 99 lines, of which 4 are not ids, 1 must stay on true
+ids, 2 are the shared helpers, 1 builds a probe target and 91 are distances or strata.
+
+NOT yet read: every line of the other six columns.
 
 ## What the count says
 
@@ -140,5 +158,5 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Finish the read: the `dht/AxonaPeer.js` lines, then the six other columns. The result is
+Finish the read: the six other columns. The result is
 the allowlist for the fence and the call list for `utils/regionMap.js`.
