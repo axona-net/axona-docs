@@ -187,7 +187,13 @@ imports and exports, and 8 are the bodies of three helpers: `clz264` in `utils/h
    that search to find no relay and return nothing, so the dead synapse goes unreplaced
    by this path. That expectation is NOT tested, and how often `:7968` fires on
    production is NOT read.
-4. **The bridge's 16 groups:** not traced.
+4. **The bridge, traced 2026-12-12 23:1xZ at `48d0a2e`.** The bridge's embedded node
+   stores a stratum from `clz64` at three sites (`bridge_axona_node.js:1026`, `:1037`,
+   `:1111`). Nothing in the bridge's `src/` reads a synapse's stratum, and nothing there
+   reads `STRATA_GROUPS`, which `bridge_engine.js:47` sets to 16. In the bridge's own
+   source both are written and never read. A comment at `bridge_axona_node.js:36` says
+   the bridge's node id is on a 64-bit path; I have NOT checked the id's width, and I
+   have NOT checked whether kernel code the bridge imports reads either value.
 
 ### Fourth batch: the region byte, 0xFF and fold columns
 
@@ -295,6 +301,5 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Measure what the stored-stratum finding costs. Trace the bridge's `clz64` and its 16 strata
-groups against kernel peers. Fold the two design gaps (integer regions at three mint
+Measure what the stored-stratum finding costs. Fold the two design gaps (integer regions at three mint
 sites; diversity by cell or by group) into Region Map v0.4.
