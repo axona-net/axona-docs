@@ -27,7 +27,7 @@ How many places would have to read a routing id, and where are they?
 
 It is NOT a list of sites that must change. It is a list of lines that MATCH. Sorting them
 into "must read a routing id", "must stay on true ids" and "not an id at all" is a READ of
-each line. That read is done for one column of seven.
+each line. That read is done for three columns of seven.
 
 It is NOT the static fence. The fence fails a build. This counts.
 
@@ -133,7 +133,38 @@ Read 2026-12-12, each with the function around it where the line alone did not s
 The XOR column is now read whole: 99 lines, of which 3 are not ids, 1 must stay on true
 ids, 2 are the shared helpers, 1 builds a probe target and 92 are distances or strata.
 
-NOT yet read: every line of the other six columns.
+### Third batch: the clz and stratum columns
+
+**clz, 29 lines.** 16 are also XOR lines and were read above. Of the other 13, 5 are
+imports and exports, and 8 are the bodies of three helpers: `clz264` in `utils/hexid.js`,
+`_clz` in `dht/AxonaPeer.js:1672`, and `clz64` in the bridge's `bridge_axona_node.js:41`.
+
+**stratum, 43 lines.** 9 are also XOR lines. Of the other 34:
+
+- 2 are constants: `STRATA_GROUPS` is 4 in the kernel (`dht/AxonaDomain.js:173`) and 16
+  in the bridge (`bridge_engine.js:47`).
+- 10 read a group through `groupOf` or `STRATA_GROUPS` in band discovery, retention and
+  the admission gate. They follow whatever `groupOf` is given.
+- 22 carry a stratum that was computed elsewhere: constructor arguments, stored fields,
+  `canPrune`'s comparison at `dht/NeuronNode.js:108`, the victim choice at
+  `dht/DHTNode.js:244`. None computes one. They are the reason §4 of the design
+  recomputes strata in one pass: a stored stratum outlives the map it was computed under.
+
+**Two things found while reading, neither traced further:**
+
+1. The kernel's `_clz` (`dht/AxonaPeer.js:1672`) and the bridge's `clz64` count leading
+   zeros over the LOW 64 bits of what they are given. Their comments call this the legacy
+   64-bit id path. `_clz` is called at `:3885` and `:7126` on the XOR of two node ids. If
+   those ids are 264 bits there, the stratum stored is not the leading-zero count of the
+   distance, and it differs from what `clz264` stores for the same pair at `:7285`. I have
+   NOT traced which id width reaches those two calls, nor whether a wrong stratum there
+   changes a prune.
+2. The bridge's embedded node uses 16 strata groups where the kernel uses 4.
+
+Either could matter to a map change, because both are places where the bridge and the
+kernel may already disagree about a peer's stratum.
+
+NOT yet read: the region byte, region rule, fold and 0xFF columns.
 
 ## What the count says
 
@@ -158,5 +189,5 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Finish the read: the six other columns. The result is
+Finish the read: the four other columns. Trace the two findings of the third batch. The result is
 the allowlist for the fence and the call list for `utils/regionMap.js`.
