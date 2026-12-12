@@ -1,0 +1,144 @@
+# Region Map site inventory v0.2 — every place the kernel and bridge compare ids
+
+**Status:** a read-only scan. Nothing was changed. **Date:** 2026-12-12.
+**Supersedes** v0.1 (`2a8a88f`), whose count was WRONG. See the next section.
+**Authorized by David, 2026-12-12:** "Yes, build the hold fix and run the inventory".
+**Scanned:** axona-protocol `src/` and `std/` at `6f63665` (kernel 4.172.0) and axona-bridge
+`src/` at `48d0a2e` (bridge 2.207.0). Tests, `node_modules` and vendored copies are excluded.
+
+## What v0.1 got wrong
+
+v0.1 reported 322 lines in 53 files. 59 of those matches were not code that compares
+anything: 54 were the `^` that anchors a regular expression (`/^[0-9a-f]{66}$/`) or a `^`
+inside a message string ("out of range [0, 2^256)"), 4 were pattern names inside
+error strings, and the 59th is real code that the fix wrongly drops (below). I found it on the first batch of the per-line read, which is the step v0.1
+said had not been done. The count below strips string, template and regex literals before
+matching. v0.1 said the bridge had 13 files with matches; it has 7.
+
+One real site is lost by the stripping and is added back by hand here, not in the tables:
+`dht/AxonaPeer.js:4942` calls `extractS2Prefix` inside a template string to build an error
+message.
+
+## The question
+
+How many places would have to read a routing id, and where are they?
+
+## What this is NOT
+
+It is NOT a list of sites that must change. It is a list of lines that MATCH. Sorting them
+into "must read a routing id", "must stay on true ids" and "not an id at all" is a READ of
+each line. That read has begun and is not finished.
+
+It is NOT the static fence. The fence fails a build. This counts.
+
+It does NOT see a comparison written some other way: `a < b` on two ids, a `localeCompare`
+on hex, a sort by a precomputed distance. Those are not counted, and none were looked for.
+
+## The count
+
+263 lines match in 33 files: 255 matches in 25 kernel files,
+33 in 7 bridge files, 1 in `std/`. A line that matches
+two patterns is counted under each, so the 289 matches sit on 263 lines.
+
+| column | matches |
+|---|---|
+| XOR | a single `^` outside strings and regular expressions |
+| clz | `clz264`, `clz64`, `clz32`, `_clz(` |
+| stratum | `stratum`, `STRATA_GROUPS`, `groupOf(` |
+| region byte | `extractS2Prefix`, `s2PrefixOfHex`, `.slice(0, 2)`, `regionOf`, a shift by 248, 250 or 256 bits |
+| region rule | `sameRegion`, `_roleRegionOk`, `_regionIneligible`, `_regionRoles`, `_assertRegionPopulated`, `_regionSeen` |
+| fold at mint | `canonicalRegion`, `resolveRegion`, `FOLD_OVERRIDES`, `MAJORS`, `regionCode(` |
+| 0xFF | the literal `0xff`, `BRIDGE_REGION`, `isBridgeRegion` |
+
+### Kernel, `src/`
+
+| file | XOR | clz | stratum | region byte | region rule | fold at mint | 0xFF | hits |
+|---|---|---|---|---|---|---|---|---|
+| `dht/AxonaPeer.js` | 52 | 13 | 27 | 9 | 8 |  |  | 109 |
+| `pubsub/regionRoles.js` |  |  |  | 6 | 9 |  |  | 15 |
+| `pubsub/rootElection.js` | 11 |  |  |  | 2 |  |  | 13 |
+| `utils/region-names.js` |  |  |  |  |  | 13 |  | 13 |
+| `pubsub/AxonaManager.js` | 7 |  |  |  | 4 |  |  | 11 |
+| `pubsub/rootClaim.js` | 5 |  |  |  | 6 |  |  | 11 |
+| `dht/DHTNode.js` | 3 | 4 | 2 |  |  |  |  | 9 |
+| `dht/NeuronNode.js` | 5 |  | 4 |  |  |  |  | 9 |
+| `pubsub/wireHandlers.js` | 1 |  |  |  | 8 |  |  | 9 |
+| `pubsub/repairPlane.js` | 2 |  |  |  | 6 |  |  | 8 |
+| `utils/hexid.js` | 2 | 3 |  | 3 |  |  |  | 8 |
+| `utils/geo.js` | 1 | 2 |  | 4 |  |  |  | 7 |
+| `index.js` |  | 1 |  | 2 |  | 3 |  | 6 |
+| `pubsub/writeFlight.js` | 2 |  |  |  | 2 |  |  | 4 |
+| `identity/index.js` |  |  |  |  |  | 3 |  | 3 |
+| `identity/nodeid.js` |  |  |  |  |  | 3 |  | 3 |
+| `pubsub/post.js` |  |  |  |  |  | 3 |  | 3 |
+| `utils/s2.js` | 2 |  |  |  |  |  | 1 | 3 |
+| `dht/Synapse.js` |  |  | 2 |  |  |  |  | 2 |
+| `pubsub/mergeMachine.js` | 1 |  |  |  | 1 |  |  | 2 |
+| `pubsub/syncEngine.js` |  |  |  |  | 2 |  |  | 2 |
+| `transport/web/index.js` |  |  |  | 2 |  |  |  | 2 |
+| `dht/AxonaDomain.js` |  |  | 1 |  |  |  |  | 1 |
+| `pubsub/metrics.js` |  |  |  | 1 |  |  |  | 1 |
+| `transport/web/mesh.js` |  |  |  | 1 |  |  |  | 1 |
+| **total, 25 files** | **94** | **23** | **36** | **28** | **48** | **25** | **1** | **255** |
+
+### Bridge, `src/`
+
+| file | XOR | clz | stratum | region byte | region rule | fold at mint | 0xFF | hits |
+|---|---|---|---|---|---|---|---|---|
+| `bridge_axona_node.js` | 5 | 6 | 6 |  |  |  |  | 17 |
+| `identity.js` |  |  |  | 1 |  |  | 4 | 5 |
+| `anchor_select.js` |  |  |  | 3 |  |  |  | 3 |
+| `bridge_directory.js` |  |  |  |  |  | 3 |  | 3 |
+| `mesh_sample.js` |  |  |  |  |  |  | 3 | 3 |
+| `bridge_engine.js` |  |  | 1 |  |  |  |  | 1 |
+| `server.js` |  |  |  | 1 |  |  |  | 1 |
+| **total, 7 files** | **5** | **6** | **7** | **5** | **0** | **3** | **7** | **33** |
+
+### Kernel, `std/`
+
+| file | XOR | clz | stratum | region byte | region rule | fold at mint | 0xFF | hits |
+|---|---|---|---|---|---|---|---|---|
+| `chunk.js` |  |  |  |  |  |  | 1 | 1 |
+| **total, 1 files** | **0** | **0** | **0** | **0** | **0** | **0** | **1** | **1** |
+
+## What the first batch of reading found
+
+I read every XOR line outside `dht/AxonaPeer.js`, 47 lines.
+
+- Three are not ids: `utils/s2.js:170` and `:187` are the Hilbert curve, and
+  `utils/geo.js:158` flips one bit of an id to build a probe target, which §4 of the
+  design replaces.
+- `utils/hexid.js:304` is the XOR helper itself, and `:351` is the stratum helper. They
+  are the two places a routing id could be introduced for every caller at once.
+- Every other one is a distance, or a stratum taken from one, between an id and a topic, target or peer, in the pub/sub
+  layer's root election, root claim, merge, repair and write-flight code, in
+  `dht/NeuronNode.js` and `dht/DHTNode.js`, and five in the bridge's embedded node.
+
+NOT yet read: the 52 XOR lines in `dht/AxonaPeer.js`, and every line of the other six
+columns.
+
+## What the count says
+
+- **One file holds more than a third of it.** `dht/AxonaPeer.js` has 109 of the 289 matches.
+- **The bridge is seven files, and one matters.** `bridge_axona_node.js` computes distance
+  and strata on its own, with `clz64` where the kernel uses `clz264`.
+- **The pub/sub layer compares distance by hand on 29 lines.** They do not go
+  through one helper today.
+- Region Map v0.1's "about 105 lines in 10 files" was low by a factor of two and a half
+  in lines and three in files.
+
+## What would make this wrong
+
+- A comparison the seven patterns do not see.
+- Code inside a template string, which the stripping removes. One was found by hand; more
+  may exist.
+- A helper that hides many sites behind one name.
+
+## The lines
+
+Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this file.
+
+## Next
+
+Finish the read: the `dht/AxonaPeer.js` lines, then the six other columns. The result is
+the allowlist for the fence and the call list for `utils/regionMap.js`.

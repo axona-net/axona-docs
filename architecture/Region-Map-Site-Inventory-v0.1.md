@@ -1,5 +1,7 @@
 # Region Map site inventory v0.1 — every place the kernel and bridge compare ids
 
+**SUPERSEDED 2026-12-12 by v0.2. THE COUNT BELOW IS WRONG:** 59 of its matches are the `^` of a regular expression or text inside a string. The corrected count is 263 lines in 33 files.
+
 **Status:** a read-only scan. Nothing was changed. **Date:** 2026-12-12.
 **Authorized by David, 2026-12-12:** "Yes, build the hold fix and run the inventory".
 **Scanned:** axona-protocol `src/` and `std/` at `6f63665` (kernel 4.172.0) and axona-bridge

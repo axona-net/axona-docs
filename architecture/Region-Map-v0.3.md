@@ -3,7 +3,7 @@
 **Status:** design for council review. Nothing here is built. **Date:** 2026-12-12.
 **Supersedes** v0.2 (`a243b99`). **Reviews answered:** Aster `2cadbee5` (four points) and
 Orion `3424f796` (RM2-1 to RM2-4). Both returned v0.2 for this draft.
-**Counted against:** `Region-Map-Site-Inventory-v0.1.md` (`2a8a88f`), a scan of kernel
+**Counted against:** `Region-Map-Site-Inventory-v0.2.md`, a scan of kernel
 4.172.0 and bridge 2.207.0.
 **Asked by David, 2026-12-11:** "I want to generalize this so we can specify which regions
 are merged and how ... including maintaining the bridges at 0xFF, but mapping every other
@@ -245,9 +245,11 @@ mint version 1, readable and writable from anywhere after any split.
 
 ## What it would take
 
-The scan found 322 lines in 53 files that match seven patterns: 296 matches in 39 kernel
-files, 53 in 13 bridge files. `dht/AxonaPeer.js` holds 114. That is a count of MATCHES on
-kernel 4.172.0 and bridge 2.207.0. How many of the 322 must change is not known until
+The scan found 263 lines in 33 files that match seven patterns: 255 matches in 25 kernel
+files, 33 in 7 bridge files. `dht/AxonaPeer.js` holds 109. (This draft first said 322 lines in 53
+files; that count included regular-expression anchors and is corrected in the inventory's
+v0.2.) That is a count of MATCHES on
+kernel 4.172.0 and bridge 2.207.0. How many of them must change is not known until
 each line is read; a checksum XOR matches the same as a distance XOR.
 
 ## What must be measured before a window is chosen
@@ -291,5 +293,5 @@ boundary, the retirement contradiction, the two-digest fork.
   walks until a signer acts. That is safe and it is not available.
 - If retention under both maps exceeds a node's peer cap during the overlap, §4 evicts
   peers the node needs under one of them. Not measured.
-- If more than a few of the 322 lines sit in hot paths, routing ids cost time on every
+- If more than a few of the matching lines sit in hot paths, routing ids cost time on every
   hop. Not measured.
