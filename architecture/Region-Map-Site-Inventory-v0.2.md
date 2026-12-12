@@ -176,7 +176,7 @@ imports and exports, and 8 are the bodies of three helpers: `clz264` in `utils/h
      one (`:3887`, `:7127`, `:7286`, `:8070`, `:8109`). Nothing rewrites it afterwards.
    - For 10,000 random ids in region 0x89 against one real 0x89 node id, `_clz` put
      9,382 in band 0, 583 in band 1 and 35 in band 2. `clz264` put every one in band 2
-     or 3. The two agreed on 35 of 10,000.
+     or 3. The two agreed on 28 of 10,000.
 
    So a synapse made by `_seedInsert` or by the non-binding admit carries a band that is
    wrong for almost every same-region peer, for as long as it lives.
