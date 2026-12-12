@@ -27,7 +27,7 @@ How many places would have to read a routing id, and where are they?
 
 It is NOT a list of sites that must change. It is a list of lines that MATCH. Sorting them
 into "must read a routing id", "must stay on true ids" and "not an id at all" is a READ of
-each line. That read is done for six columns of seven.
+each line. That read is now done at line level for all seven columns. It is not yet a per-line table.
 
 It is NOT the static fence. The fence fails a build. This counts.
 
@@ -230,7 +230,47 @@ as they are.
 - 2 are in the bridge directory (`bridge_directory.js:120`, `:131`), which keys its
   entries by folded region. Not read further.
 
-NOT yet read: the region rule column, 48 lines.
+### Fifth batch: the region rule column, 48 lines
+
+**Every role decision in the pub/sub layer goes through one function.** `sameRegion`
+(`pubsub/regionRoles.js:49`) compares the topic's byte with a node's byte. Two wrappers
+call it, `_roleRegionOk` (`:59`) and `_regionIneligible` (`:65`).
+
+- 11 are that function, its two wrappers, a list filter, a status field, one import and
+  one direct call in `claimWins` (`pubsub/rootClaim.js:299`).
+- 25 are callers of the two wrappers: root claim and promotion, root election, merge
+  staging, backups and heirs in the repair plane, the write-flight retry target, sync,
+  and the SUB, PUB, KILL and METRICSON handlers. Each passes the topic id. None compares
+  a byte itself.
+- 6 read or pass the on/off flag.
+- 6 are `_assertRegionPopulated` in `dht/AxonaPeer.js`: its definition, four callers
+  (publish, subscribe, pull, pull outcome) and its 5 s cache. This one does NOT go
+  through `sameRegion`. It compares bytes itself, on the lines counted in the fourth
+  batch.
+
+So the role rule changes in two places, `sameRegion` and `_assertRegionPopulated`, and
+the 25 callers follow. Both would need the topic's map, which the design's §5 keeps in
+the topic's state, and the 5 s cache at `AxonaPeer.js:5050` would need to be keyed by
+map as well as region; today it is keyed by the topic's region byte alone.
+
+## The read, summed
+
+All seven columns are read at the level of the line and, where the line did not say, the
+function around it. 263 lines:
+
+- about 100 are distances, strata and group reads that would follow a routing id;
+- the role rule is 2 functions and 25 callers;
+- 6 are mint sites and 13 are the fold table;
+- 3 hand an integer region to the mint and need the new token form;
+- 1 identity test must stay on true ids;
+- the rest are imports, exports, helper bodies, logs, the bridge region, or not ids.
+
+The figures in this section are rounded where a line sits in two columns. The batches
+above carry the exact counts.
+
+The shape that matters for the work: distance and strata are computed by hand on 58
+lines of the kernel's DHT layer, 29 of its pub/sub layer and 5 of the bridge, with no
+shared helper. The pub/sub layer's role rule already has one.
 
 ## What the count says
 
@@ -255,5 +295,6 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Finish the read: the region rule column. Measure what finding 3 costs before anyone acts on it. The result is
-the allowlist for the fence and the call list for `utils/regionMap.js`.
+Measure what the stored-stratum finding costs. Trace the bridge's `clz64` and its 16 strata
+groups against kernel peers. Fold the two design gaps (integer regions at three mint
+sites; diversity by cell or by group) into Region Map v0.4.
