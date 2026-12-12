@@ -116,8 +116,11 @@ it. A fork is a signer error, and the design's job is to keep it from being sile
 ### 4. Strata and discovery follow the map
 
 - Strata are computed from routing ids under the node-plane map and recomputed in one
-  pass at activation. `NeuronNode.canPrune` compares stored strata, so stale ones would
-  prune the wrong synapse.
+  pass at activation. A stored stratum is read in one live place: when a
+  synapse dies during a lookup, `_evictAndReplace` (`AxonaPeer.js:7270`) looks for its
+  replacement in the band the dead synapse's stratum names. A stale stratum sends that
+  search to the wrong band. (This draft first cited `NeuronNode.canPrune`; it has no
+  caller in the kernel.)
 - From announce until the window closes, retention keeps a peer that either map keeps.
 - **Cross-group discovery is its own step**, separate from band discovery. It runs
   against NEXT once NEXT is verified, else CURRENT. It counts held peers by `group(id)`,

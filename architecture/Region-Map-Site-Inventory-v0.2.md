@@ -150,19 +150,30 @@ imports and exports, and 8 are the bodies of three helpers: `clz264` in `utils/h
   `dht/DHTNode.js:244`. None computes one. They are the reason §4 of the design
   recomputes strata in one pass: a stored stratum outlives the map it was computed under.
 
-**Two things found while reading, neither traced further:**
+**Traced 2026-12-12, on the kernel at `d4c3e05` (4.172.0 plus the hold fix):**
 
-1. The kernel's `_clz` (`dht/AxonaPeer.js:1672`) and the bridge's `clz64` count leading
-   zeros over the LOW 64 bits of what they are given. Their comments call this the legacy
-   64-bit id path. `_clz` is called at `:3885` and `:7126` on the XOR of two node ids. If
-   those ids are 264 bits there, the stratum stored is not the leading-zero count of the
-   distance, and it differs from what `clz264` stores for the same pair at `:7285`. I have
-   NOT traced which id width reaches those two calls, nor whether a wrong stratum there
-   changes a prune.
-2. The bridge's embedded node uses 16 strata groups where the kernel uses 4.
+1. **`canPrune` has no caller.** `dht/NeuronNode.js:106` is defined and nothing in `src/`,
+   `std/` or `test/` calls it. Region Map v0.3 cited it as the reason strata must be
+   recomputed; that sentence is corrected in v0.3.
+2. **A stored stratum has one live reader.** `_evictAndReplace` (`dht/AxonaPeer.js:7270`),
+   called from the lookup handler at `:8001` when a synapse is found dead, takes
+   `min(3, stratum >>> 2)` as the band to find a replacement in. The other readers copy
+   the field into dumps. `DHTNode._chooseVictim` recomputes with `clz264` and does not
+   read the stored value.
+3. **Two writers store a stratum that `clz264` would not.** `_seedInsert` (`:3885`),
+   reached from bootstrap and from all three admission-gate outcomes, and the
+   non-binding admit at `:7126`, both call `_clz`, which counts leading zeros over the
+   low 64 bits of its argument. Ids are `regionBits + hashBits` wide
+   (`utils/hexid.js:56`). On a full-width id the low 64 bits of the XOR are hash bits, so
+   the stored stratum says nothing about the region prefix, and it will usually be 0 to
+   3, which is band 0. `clz264` on two ids in one region gives 8 or more, which is band 2
+   or 3.
 
-Either could matter to a map change, because both are places where the bridge and the
-kernel may already disagree about a peer's stratum.
+   What follows IF full-width ids reach those calls: a peer admitted through the gate and
+   later found dead is replaced from band 0, the far band, and not from its own. I have
+   NOT confirmed the id width at run time, NOT measured how often `:8001` fires, and NOT
+   checked whether another path rewrites the stratum after the seed insert.
+4. **The bridge's 16 groups:** not traced.
 
 NOT yet read: the region byte, region rule, fold and 0xFF columns.
 
@@ -189,5 +200,5 @@ Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this 
 
 ## Next
 
-Finish the read: the four other columns. Trace the two findings of the third batch. The result is
+Finish the read: the four other columns. Confirm finding 3 at run time before anyone acts on it. The result is
 the allowlist for the fence and the call list for `utils/regionMap.js`.
