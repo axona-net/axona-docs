@@ -303,8 +303,21 @@ missed. I have read each line named here.
 - **Two lines the scan missed.** `dht/AxonaPeer.js:8117` and `:8121` shift an id right
   by `64 - domain.GEO_REGION_BITS` and compare the result. The seven patterns match a
   shift by a literal (248, 250, 256). They do not match a shift by a named constant. So
-  263 lines is a FLOOR. I have not re-scanned for other shifts by a name; that scan is
-  owed before anyone quotes the count as complete.
+  263 lines is a FLOOR.
+- **The re-scan, 2026-12-13 18:46Z.** Every right shift in kernel and bridge `src/`
+  whose amount is not a literal number: 8 lines, all in the kernel, none in the bridge.
+  None of the 8 is in the lines file.
+  - `dht/AxonaPeer.js:8117`, `:8121`: the two above. They compare ids and must change.
+  - `utils/hexid.js:263`: the body of `extractS2Prefix`, `id >> S2_SHIFT`. It reads the
+    true cell and stays; its callers are what the region-byte column counts.
+  - `utils/hexid.js:331`: cuts a number into 32-bit chunks to serialise it. No id is
+    compared.
+  - `utils/geo.js:157`, `:158`, `:168`, `:169`: `_collectBucket` computes a bucket's id
+    range from a raw id. Outside `geo.js` I find it and `buildXorRoutingTable` named
+    only in a comment (`pubsub/AxonaManager.js:778`) and in the package's export
+    (`index.js:253`). Who imports it from outside the kernel is NOT read.
+  The scan still does not see a shift hidden inside a helper, or a comparison made by
+  slicing hex text, which the region-byte column covers separately.
 - **What those two lines do today.** `GEO_REGION_BITS` is 8 in the kernel's domain
   (`AxonaDomain.js:150`), so the shift is 56 on a 264-bit id and 208 bits are compared.
   The branch collects peers that share those bits with this node. By arithmetic it
