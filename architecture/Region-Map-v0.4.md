@@ -325,9 +325,31 @@ not arrive at L.
   the group, L's ordinary cutover check finds it, and the transfer runs; or L stops
   renewing and the record expires; or the topic ends at L.
 
-This is NEW in v0.4 and is the part of this draft I trust least. I have not read
-whether a node with no role can hold a forwarding record without the role machinery
-treating it as a child. The nearest thing in the code is the step-down hold's forward.
+This is NEW in v0.4 and is the part of this draft I trust least.
+
+**Read on 2026-12-13, 19:03Z, kernel 4.172.0: can a node with no role forward like
+this?** It already does. `_holdIntercept` (`pubsub/wireHandlers.js:220`) runs before the
+path that founds a root, for SUB (`:276`), PUB (`:633`) and KILL (`:1787`). It reads a
+record from a map keyed by topic that is separate from the role table, and for a SUB it
+acts only when the node has NO role (`:226`). It sends the SUB pinned to the named root
+and sends a PUB or KILL through `_forwardToRoot`. So P needs no new forwarding path.
+Four things the existing record does not do, each of which `held` must:
+
+- **It is made only by the node's own step-down and lives 300 s.** A `held` record is
+  planted by ANOTHER node, signed, and renewed. That is new.
+- **A SUB is forwarded only to a root this node can show is alive:** an open channel to
+  it, or a fresh beacon naming it (`rootClaim.js` `holdTarget`, `requireReachable`). P
+  will usually have neither for an L in another group. The signed, unexpired `held`
+  record has to count as that evidence.
+- **A pull is not covered.** The intercept has three callers and `_onPull` (`:1927`) is
+  not one. A cold reader's history arrives by pull, so `held` needs a fourth.
+- **The forward table is shared and small:** 256 entries, each live 10 s
+  (`wireHandlers.js:28`, `:29`), and beyond that the answer is
+  `step-down-hold-saturated`. A P that fronts many held topics shares one table.
+
+One behaviour carries over as it is. A forward that comes back to the node that sent it
+ends there and is answered undeliverable (`hold-reentry`, `:238` to `:251`). For `held`
+that return means L is gone, and P drops the record.
 
 With the signpost, a held topic is reachable under the new map, by a cold reader, with a
 writer still writing, for as long as L renews. The choice v0.3 put to David changes
@@ -445,8 +467,9 @@ inside a lookup and using what it returns.
 5. `MAX_SKEW`, `windowMs`, `graceMs` and the transfer cap wait on the measurements.
 6. How long a walk may keep ending `walk-incomplete` before the publisher is told
    `outcomeUnknown`.
-7. Whether P, a node with no role, can hold a `held` record. To be read in source before
-   anyone builds on §6.
+7. ANSWERED in §6: a node with no role forwards SUB, PUB and KILL from a per-topic
+   record today. Four gaps are listed there. The open part is now whether a signed
+   record may stand in for a live channel or a beacon when P forwards a SUB.
 
 ## What would make this wrong
 
