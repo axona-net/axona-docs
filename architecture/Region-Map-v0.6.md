@@ -301,8 +301,12 @@ single-writer rule, because a partition can outlast any timer.
   are in the topic's new group, the first test ties and the rest decide. (The group
   test I have read. The rest of the order is Orion's read.)
 
-**(A) or (B) is David's.** Orion recommends (B). Aster asks that neither be called
-safe. Neither is, above.
+**DECIDED, David, 2026-12-13: "Go with B."** W is promoted provisionally at `tS + R`.
+(A) stays in the text as the road not taken. Orion had recommended (B); Aster had asked
+that neither be called safe, and neither is. Three things (B) leans on and that are
+NOT yet run: the merge when both roots sit in the topic's new group; deletions across
+a two-writer overlap (GH 51 records killed messages returning under churn); and the
+coverage gate, which stands under either policy.
 
 **Writes in flight.** A write that reaches L after the seal is forwarded to W. Today W
 bounces it and it is dropped (`merge-stage-return`, `mergeMachine.js:560`). Instead W
@@ -586,7 +590,7 @@ Carried from v0.5 and not re-read today: everything listed there.
 
 ## Open questions
 
-1. **§5: (A) wait for an authority, or (B) promote provisionally.** David's.
+1. §5's policy is DECIDED: (B), David, 2026-12-13.
 2. **§6: (a), (b), and whether (c) beside either.** David's.
 3. Who holds the n keys, and what k is. David's.
 4. A node at sea shows its ocean cell in its node id. David's, under the
