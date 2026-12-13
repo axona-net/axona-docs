@@ -7,6 +7,30 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.172.0 → 4.173.0, relay 0.218.0, bridge 2.208.0 — a root that stepped down takes the topic back when the node it stepped down for has gone (2026-12-13)
+
+**Built on David's word ("build the hold fix") and released on it ("Release 4.173.0"). Tag v4.173.0 at e98106c; relay 0.218.0 at f02dc74; bridge 2.208.0 at 0b8c6a1. Reviewed by Aster and Orion over three rounds; both passed e98106c.**
+
+Why did #council have no root for five minutes on 2026-12-12, from 12:08:43Z to 12:13:46Z? A node joined, meshed directly with the root of an empty topic, beaconed as the closer node, and left. The root had stepped down for it, as it should. A root that steps down holds that decision for 300 s, so that two nodes do not trade the seat back and forth. The node it was holding for no longer existed. For those 300 s every subscribe that reached the old root was answered "step-down hold" and nobody served the topic.
+
+What it is NOT: a shorter hold. The hold is still 300 s. It is NOT a release on silence alone: a node this root never had an open channel to may be alive across a thin part of the mesh, and for that node the hold stands as before (issue 58). It is NOT a change to a hold made by a completed merge, which is never released early.
+
+What changes, ON by default:
+
+- 4.173.0: the hold is released when three things are true. This node had an OPEN CHANNEL to the held root during the hold. That channel is now gone. And no fresh beacon names the held root, where fresh is 30 s, one and a half beacon periods.
+- "Open channel" is the transport's own test. The first two review rounds each found a place where the code asked the neighbour list instead. That list falls back to remembered peers when nothing is connected, so it can name a node whose channel closed. The second of those places was in the helper every root decision uses, so 4.173.0 also changes this: a node no longer defers a subscribe or a publish to a closer root it merely remembers. On the kernel's own adapter the two tests differ only when no peer is connected.
+- An adapter that cannot report an open channel gets no early release.
+- A new log line at info, `root-hold-released`, with the topic, the held node, and how long the hold had run.
+- Relay 0.218.0 and bridge 2.208.0 are their predecessors carrying the new kernel.
+
+Tests: the new fence `fence_hold_released_on_departure` has 42 checks in thirteen scenes, among them the outage itself, a node never connected (hold stands for 90 s and expires on its own clock), a disconnect and redial under a fresh beacon (hold stands, traffic resumes to the same root), and a remembered peer with a beacon record at 10 s and at 31 s. Twelve mutants, each a guard removed or weakened: eleven fail the fence, and the twelfth is unreachable by construction, which Orion confirmed. The kernel suite is 364 of 364. Aster ran six files from an archive of the commit, 183 of 183.
+
+What nobody has done: run it on a relay. Both reviews and my own checks are source and local tests. The first relay to log `root-hold-released` will be the first evidence from the field.
+
+Where it runs, each read back on 2026-12-13. Both production bridges answer ok on 2.208.0 / 4.173.0 from 22:59:41Z. Apps: chat 0.122.0 (served bundle `index-BRAF4DWJ.js`, the local build's name), share 0.75.0 (five tags at 4.173.0), portal 0.52.0, simulator 0.158.0. `ops/release.sh check 4.173.0` read COMPLETE at 23:03Z. Testnet bridge B2 serves it; testnet bridge B1 was not moved and reads 2.197.0 / 4.162.0. **At 23:03:38Z the 48 production relays still ran 4.172.0, every host at its count: the roll is David's and had not started.** Until it runs, the fix is in the bridges and the apps and in no relay, and a relay is where the outage happened.
+
+---
+
 ## kernel 4.171.0 → 4.172.0, relay 0.217.0, bridge 2.207.0 — a node with two mesh links may hold a root (2026-12-11)
 
 **Built on David's word ("keep the gate only for nodes with less than two mesh links") and released on it ("Release 4.172.0 and tell Howard"). Tag v4.172.0 at 6f63665; relay 0.217.0 at 2d44ba4, carrying the vendored kernel 4.172.0; bridge 2.207.0 at 48d0a2e; axona-chat 0.121.0 at 36a158b; axona-share 0.74.0 at 0d062d8; axona-portal 0.51.0 at 574eb09; dht-sim 0.157.0 at ca8ce35. `ops/release.sh check 4.172.0` printed INCOMPLETE with 10 rows at 05:28:14Z, before the first step, and COMPLETE at 05:48:35Z and again at 05:59:29Z.**
