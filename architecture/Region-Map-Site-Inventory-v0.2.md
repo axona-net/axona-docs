@@ -295,6 +295,36 @@ shared helper. The pub/sub layer's role rule already has one.
   may exist.
 - A helper that hides many sites behind one name.
 
+## Addendum, 2026-12-13: what the reviews of Region Map v0.3 found
+
+Orion (`5769b486`) checked the items this file left unchecked and found a site it
+missed. I have read each line named here.
+
+- **Two lines the scan missed.** `dht/AxonaPeer.js:8117` and `:8121` shift an id right
+  by `64 - domain.GEO_REGION_BITS` and compare the result. The seven patterns match a
+  shift by a literal (248, 250, 256). They do not match a shift by a named constant. So
+  263 lines is a FLOOR. I have not re-scanned for other shifts by a name; that scan is
+  owed before anyone quotes the count as complete.
+- **What those two lines do today.** `GEO_REGION_BITS` is 8 in the kernel's domain
+  (`AxonaDomain.js:150`), so the shift is 56 on a 264-bit id and 208 bits are compared.
+  The branch collects peers that share those bits with this node. By arithmetic it
+  collects none. Not run, and its cost not measured. In the bridge the constant is
+  `min(4, GEO_BITS)` unless configured (`bridge_engine.js:46`), a shift of 60.
+- **Unchecked item, now read: the bridge's id width.** `identity.js:123` builds the id
+  from the kernel's full hex id. It is 264 bits. The comments that say 64-bit
+  (`identity.js:15`, `:88`, `bridge_axona_node.js:36`) are stale by Orion's read; I read
+  `:120` to `:127` only.
+- **Unchecked item, now read: does kernel code the bridge imports read
+  `STRATA_GROUPS`?** Yes. The bridge passes its engine to the kernel peer
+  (`bridge_axona_node.js:227`); the peer takes it as its domain (`AxonaPeer.js:613`) and
+  reads `STRATA_GROUPS` at `:3045`, `:4101`, `:4210` and `:7270`. The bridge's value is
+  16, the kernel's 4. The fourth-batch statement that the value is "written and never
+  read" is true of the bridge's own source and FALSE of the running bridge.
+- **The three mint sites.** This file said all three "must emit the `c8a` form". Only
+  `pubsub/metrics.js:70` must. `AxonaPeer.js:4525` stays an integer (Region Map v0.4 §1,
+  Fixture 3) and `:4559` returns by id and derives nothing.
+- **Diversity** is counted by group in v0.4 §4.
+
 ## The lines
 
 Every matching line is in `Region-Map-Site-Inventory-v0.2-lines.md` beside this file.
