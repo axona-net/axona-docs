@@ -330,7 +330,7 @@ write present once and every retained deletion still a deletion:
    does not ask. L flips. W is promoted by the completing SUB.
 8. W asks while L's round is still open. L aborts it, answers `aborted`, and a late
    acknowledgment for that round changes nothing at L.
-9. BOTH restart inside the gap. 10. The partition outlasts L's hold (under (ii): two
+9. BOTH restart inside the gap. 10. The partition outlasts L's hold (under (B): two
    writers, then one, with both sides' writes and deletions).
 11. The park queue overflows. 12. W restarts with writes parked.
 13. Orion's loss case: L seals into W and dies; L's backup is promoted without the final
