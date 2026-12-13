@@ -1,5 +1,7 @@
 # Region Map v0.4 — which regions are merged, and how the answer changes without a flag day
 
+> **SUPERSEDED 2026-12-13 by `Region-Map-v0.5.md`.** §5 and §6 returned by Aster `5d0b8022` and Orion `4ff731bf`.
+
 **Status:** design for council review. Nothing here is built. **Date:** 2026-12-13.
 **Supersedes** v0.3 (`b2358fa`, corrected `a7dca8e`, `d22d380`). **Reviews answered:**
 Aster `f34d83a0` (three items) and Orion `5769b486` (four items). Both returned v0.3 for
