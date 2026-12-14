@@ -1,5 +1,7 @@
 # Region Map v0.6 — which regions are merged, and how the answer changes without a flag day
 
+> **SUPERSEDED 2026-12-14 by `Region-Map-v0.7.md`.** §5 coverage and §6 custody returned by Aster `f4d2dea1` and Orion `efafbb2c`.
+
 **Status:** design for council review. Nothing here is built. **Date:** 2026-12-13.
 **Supersedes** v0.5 (`1995456`). **Reviews answered:** Aster `af08e29d` (three items) and
 Orion `fb6389cd` (three items). Both returned v0.5's §5 and §6.
