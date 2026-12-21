@@ -7,6 +7,30 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.173.0 → 4.174.0, relay 0.219.0, bridge 2.209.0 — a merge on a metric topic completes when the loser offers an older snapshot (2026-12-21)
+
+**Built on David's word ("Build the merge fix r2") and released on it ("Let's do all of these"). Tag v4.174.0 at 67df59a; relay 0.219.0 at 3539693; bridge 2.209.0 at 454c501; axona-chat 0.123.0 at c5311d5; axona-share 0.76.0 at 5dd4967; axona-portal 0.53.0 at e6a4123; dht-sim 0.159.0 at bd823ae. Reviewed by Aster and Orion over four rounds; both passed 67df59a. `ops/release.sh check 4.174.0` printed INCOMPLETE with 10 rows at 04:46:37Z, before the first step.**
+
+Why did six metric topics each keep two roots for a day, from about 23:24Z on 2026-12-19? A metric topic, `axona:metric:…`, keeps only its newest snapshot. When two roots of one merge, the loser offers what it holds, and the winner says how much of it it kept. The loser's snapshot was older than the winner's, so the winner dropped it, as a metric topic should, and answered that it had kept none of it. The loser read that as a failed transfer, stayed root, and offered again about every 45 seconds, roughly 80 times an hour per topic. The loop ended only when the droplets reaped the idle roles at 23:24Z to 23:25Z on 2026-12-20, after 24 hours with no subscriber.
+
+What it is NOT: a change to ordinary topics. Every new path runs only on a latest-only role, and a fence checks that an ordinary topic is unchanged. It is NOT a change to how much a metric topic keeps. It still keeps one snapshot.
+
+What changes, ON by default:
+
+- A superseded snapshot counts as kept when the winner still holds a newer one at the moment it answers. The entry it leaned on is pinned to that round, so it cannot age out before the round ends.
+- The older snapshot reaches no child, no app and no reader. Replay, pull, the high-water and the renew floor all read the newest entry, and an app that has seen a newer value is not handed an older one.
+- The sequence counter is recovered from the older snapshot only on verified ingest. Two roots number their writes on their own before a merge, so the older snapshot can carry the higher number. A relay does not move its counter from a snapshot it discards unverified.
+- A merge round checks it is still open after each of its waits, so a round that timed out meanwhile neither pins nor acknowledges.
+- Relay 0.219.0 and bridge 2.209.0 are their predecessors carrying the new kernel.
+
+Tests: the fence `fence_merge_latest_only_retained` has 37 checks in fourteen scenes. Seventeen mutants, each a guard removed or put back wrong: sixteen fail the fence, and the seventeenth changes a line that runs only on an empty cache, where the old and new reads both give nothing. The kernel suite is 365 of 365 at 67df59a. Three earlier full runs on the branch each had one failure, a different test each time. One of the three also fails 1 in 30 on 4.173.0, and none of them is in the changed code.
+
+What nobody has done: run it on a relay. The reviews and my checks are source and local tests.
+
+Where it runs, each read back on 2026-12-21. Both production bridges answer ok on 2.209.0 / 4.174.0 from 04:58Z, verified through their public names; the token-gated fields of `/healthz` were not read. Testnet bridges B1 and B2 both serve 2.209.0 / 4.174.0. Apps: chat 0.123.0 (served bundle `index-BxmGTawB.js`, the local build's name), share 0.76.0 (five tags at 4.174.0), portal 0.53.0, simulator 0.159.0. **At 05:09:39Z the 48 production relays still ran 4.173.0, every host at its count: the roll is David's.** Until it runs, the fix is in the bridges and the apps and in no relay, and the two roots were on relays.
+
+---
+
 ## kernel 4.172.0 → 4.173.0, relay 0.218.0, bridge 2.208.0 — a root that stepped down takes the topic back when the node it stepped down for has gone (2026-12-13)
 
 **Built on David's word ("build the hold fix") and released on it ("Release 4.173.0"). Tag v4.173.0 at e98106c; relay 0.218.0 at f02dc74; bridge 2.208.0 at 0b8c6a1. Reviewed by Aster and Orion over three rounds; both passed e98106c.**
