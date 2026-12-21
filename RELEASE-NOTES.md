@@ -7,6 +7,31 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.174.0 → 4.175.0, relay 0.220.0, bridge 2.210.0 — two roots that share most of their history can merge (2026-12-21)
+
+**Built on David's word ("Let's do all of these") and released on it ("Release 4.175.0"). Tag v4.175.0 at 9866a88; relay 0.220.0 at 797803b; bridge 2.210.0 at 18efb95; axona-chat 0.124.0 at ec10229; axona-share 0.77.0 at 1af0534; axona-portal 0.54.0 at d8d95d8; dht-sim 0.160.0 at 0a4d7f3. Reviewed by Aster and Orion over seven rounds; both cleared 16e33a2, and 9866a88 adds one test to it and nothing under `src`. `ops/release.sh check 4.175.0` printed INCOMPLETE with 10 rows at 17:54:49Z, before the first step.**
+
+Why could two roots of one topic stay two roots for good once they shared more than about 480 cached messages? When two roots merge, the loser offers what it holds and the winner first checks that it has room. Through 4.174.0 the winner added the loser's whole offer to everything it already held, so a message both sides held was counted twice. A topic's cache holds 1024 entries and 64 are kept back for writes that arrive during the merge. Two roots each holding the same 481 messages needed room for 481 + 482 + 64 = 1027, the winner refused, and it refused again on every retry.
+
+What it is NOT: a larger cache. The 1024-entry cap, the byte cap and the 64-entry write reserve are unchanged. It is NOT a change to the wire that an older node cannot read: a 4.174.0 node on either side of a merge with a 4.175.0 node behaves as 4.174.0 did, checked in both directions.
+
+What changes, ON by default:
+
+- The loser's first frame lists a 128-bit key for each message it will send. The winner counts only the messages it does not already hold. The list for a full cache is 25,855 bytes, inside the 28,672-byte frame budget.
+- The round is bound to that list. A frame naming a message outside it, more messages than were announced, a message twice, a message that is also listed as a deletion, or a frame of the wrong shape ends the round. The winner removes what that round added and keeps everything it held before.
+- Room is one account for the whole topic. A merge frame, an ordinary write and an incoming handoff cannot spend the same space. A handoff that does not fit beside a merge in progress is refused, sends no acknowledgement, and the leaving node retries elsewhere.
+- A deletion that carries a signature the winner can verify is applied at once and stands. A deletion without one is held until the merge is certain to complete, then applied in the same step as the final answer. If the merge will not complete, it is dropped and nothing is deleted.
+
+One case is declined and stays two roots. On a metric topic, the loser holds an older snapshot and an unsigned deletion of the winner's newer one. Applying that deletion would leave the winner with neither snapshot, so the winner declines the merge and deletes nothing. The pair merges on the next attempt after the winner takes a newer snapshot: Aster ran five such pairs and all five completed, the loser stepping down, with no signature for the old deletion.
+
+Tests: the fence `fence_merge_admission_net_new` has 55 checks and `fence_merge_latest_only_retained` has 42. Across the seven rounds 31 mutants were written, each a guard removed or put back wrong, and each failed a fence. The capacity fence is 5 of 5 and the two-way test against 4.174.0 is 7 of 7. The kernel suite is 366 of 366 at 9866a88. One test, `fence_topic_independent_routed`, failed 2 of 30 runs alone on 4.174.0 because it waited a fixed six turns for a delivery; it now waits up to two seconds and passed 30 of 30.
+
+What nobody has done: run it on a relay. The reviews and my checks are source and local tests.
+
+Where it runs, each read back on 2026-12-21. Both production bridges answer ok on 2.210.0 / 4.175.0 from 18:06:53Z, verified through their public names; the token-gated fields of `/healthz` were not read. Testnet bridges B1 and B2 both serve 2.210.0 / 4.175.0. Apps: chat 0.124.0 (served bundle `index-hNE_Wif9.js`, the local build's name), share 0.77.0 (five tags at 4.175.0), portal 0.54.0, simulator 0.160.0. **At 17:53:13Z the 48 production relays still ran 4.173.0, every host at its count: the roll is David's, and it can go straight to 4.175.0.** Until it runs, the fix is in the bridges and the apps and in no relay, and two roots that cannot merge are on relays.
+
+---
+
 ## kernel 4.173.0 → 4.174.0, relay 0.219.0, bridge 2.209.0 — a merge on a metric topic completes when the loser offers an older snapshot (2026-12-21)
 
 **Built on David's word ("Build the merge fix r2") and released on it ("Let's do all of these"). Tag v4.174.0 at 67df59a; relay 0.219.0 at 3539693; bridge 2.209.0 at 454c501; axona-chat 0.123.0 at c5311d5; axona-share 0.76.0 at 5dd4967; axona-portal 0.53.0 at e6a4123; dht-sim 0.159.0 at bd823ae. Reviewed by Aster and Orion over four rounds; both passed 67df59a. `ops/release.sh check 4.174.0` printed INCOMPLETE with 10 rows at 04:46:37Z, before the first step.**
