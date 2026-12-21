@@ -81,11 +81,20 @@ Every signal source is injected, so the whole monitor can be driven in Node test
 | `offline`, or no non-loopback interface | browser, Node | urgent close |
 | origin lock lost | browser | urgent close |
 | event-loop lag | browser, Node | diagnostic only |
-| NTP or wall-clock step with timers running | browser, Node | diagnostic only |
+| wall clock steps BACK, or runs ahead of the monotonic clock by `sleepDriftMs` (2500 ms) or less across one tick | browser, Node | diagnostic only |
 | `navigator.connection` rtt or type | browser | diagnostic only |
 
 The thresholds are experimental until measured in both runtimes. Lag is logged, never
 acted on.
+
+The suspend test is one comparison: across one tick, did the wall clock advance more
+than `sleepDriftMs` further than the monotonic clock? The monotonic clock stops while the
+machine sleeps (`CLOCK_UPTIME_RAW` on Darwin, `CLOCK_MONOTONIC` on Linux), so a sleep
+shows as that gap. A FORWARD wall-clock step larger than `sleepDriftMs` with timers
+running shows the same gap and is treated as a suspend: the client closes and returns
+under a new id. The test cannot tell the two apart, and it errs toward closing. After a
+suspend the adapters tick every 250 ms, and two ticks within `stableTickMaxMs` (350 ms)
+clear it (Orion `eb617ade`, Aster `fe176420`).
 
 ## Coming back
 
