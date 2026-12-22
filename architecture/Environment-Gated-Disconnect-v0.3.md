@@ -1,7 +1,7 @@
 # Environment-Gated Disconnect v0.3 — when a client can no longer serve, it leaves at once and comes back as someone new
 
 **Status:** DRAFT for review. Built on branch `feat/env-gated-disconnect-r4` of
-`axona-protocol`, head `b2d1efc`, base 4.175.0 (`d8340dd`). Not released. **Date:**
+`axona-protocol`, head `c8c91ce`, base 4.175.0 (`d8340dd`). Not released. **Date:**
 2026-12-22. **Supersedes** v0.2 (`fd0f9f0`), which stays in this folder.
 **Plan by** Orion, council `c2748669` and `58f9e6f4`. **r3 cleared by** Aster `84bf0ae0`
 and Orion `e02a0163`. **r4 review requested** in council `cfd2363e`, corrected in
@@ -35,7 +35,7 @@ Three decisions by David on 2026-12-22 replace text in v0.2:
    than 1 s late for 10 s.
 3. David named the first adopter and the default: `axona-chat`, on with no flag.
 
-Five pieces were built on those:
+Six pieces were built on those:
 
 1. The hidden-tab grace (`bd8bb82`).
 2. The stress leave (`38d98fb`).
@@ -43,6 +43,7 @@ Five pieces were built on those:
 4. Cancellation of `connect()` (`05b08d2`) and a reported failure when the session's own
    reconnect throws (`13e2ee5`).
 5. The grace moved out of the kernel to the application (`b2d1efc`), on David's ruling.
+6. The application-facing half moved into the `std` library (`c8c91ce`), on David's word.
 
 Two pieces are OUT of this release. The origin lock: David, 2026-12-22, "Keep the lock
 out." A per-topic replay-ready answer: not built, by axona.bot's recommendation; David
@@ -67,6 +68,7 @@ was asked and did not name it.
 6. **`axona-chat` adopts first. It ships on, with no flag.** This is the next release.
 7. **How desktop is known:** the application decides, the kernel reads no user-agent.
 8. **One release:** the `backupOf` diagnostic and this go out together.
+9. **Where it lives:** "Yes, move them into the std library."
 
 ## The invariants
 
@@ -91,10 +93,36 @@ second.
 
 `b2d1efc` removes `isDesktopBrowser` and the default grace from `EnvironmentMonitor.js`.
 `attachBrowser`'s `hiddenGraceMs` defaults to 0: leave at once, on every browser. The
-APPLICATION passes the grace where it judges itself a desktop. `axona-chat`'s one
-user-agent read is `src/services/desktopGrace.js`. A check in
+APPLICATION passes the grace where it judges itself a desktop. `axona-chat` passes
+`hiddenGraceMs(window)` from `std/desktop.js`. A check in
 `fence_env_gated_disconnect.mjs` reads the source of the monitor and the session and
 fails if either contains a user-agent read in code.
+
+## Where it lives
+
+`std` is Axona's library of application-layer helpers. Its rule is in `std/index.js`:
+built ONLY on the public `AxonaPeer` API, shipped beside the core. Chunking lives there.
+Since `c8c91ce` so does the application-facing half of this:
+
+| Piece | Where | Why |
+|---|---|---|
+| `EnvironmentMonitor`, `attachBrowser`, `attachNode` | `std/environment.js` | imports nothing, touches no kernel object |
+| `createManagedSession` | `std/session.js` | calls `leave()`, `closeUrgent()`, `nodeId`, `isSeated()` and nothing with an underscore |
+| `isDesktopBrowser`, `hiddenGraceMs` | `std/desktop.js` | the one user-agent read, the same for every application |
+| `closeUrgent()`, `leave({ hardDeadlineMs })`, the step-down, `connect({ signal })` | core, `src/` | the kernel's own behaviour |
+
+One import: `import { createManagedSession, EnvironmentMonitor, attachBrowser,
+hiddenGraceMs } from '@axona/protocol/std'`.
+
+Relays vendor `src/` only. "The monitor never runs on a relay" was a rule; it is now a
+fact of packaging.
+
+The session reached kernel internals in three places. Each is now a public member of the
+peer: `peer.nodeId`, the node's hex id; `peer.isSeated(topic)`, the seat evidence the
+session used to compute from manager internals, logic unchanged; and `leave()` stops a
+transport that a host wired onto `node.transport`, which before only `closeUrgent()` and
+the announcement resolved. A check in the fence reads the three `std` files and fails if
+one imports from the kernel or reads an underscore member of a peer.
 
 ## The two ways out
 
@@ -130,7 +158,7 @@ is before the reviewers.
 
 ## The monitor
 
-`EnvironmentMonitor`, a client-only module (`src/runtime/`), outside the sim barrel.
+`EnvironmentMonitor`, a client-only module (`std/environment.js`), outside the kernel core.
 Every signal source is injected, so the whole monitor can be driven in Node tests.
 
 | Signal | Runtime | Action |
@@ -224,8 +252,8 @@ as a duplicate.
 
 ## The first adopter: axona-chat
 
-Branch `feat/env-gated-disconnect` of `axona-chat`, commit `78b19e6`, version 0.125.0.
-Local, not deployed, pinned to kernel commit `b2d1efc`.
+Branch `feat/env-gated-disconnect` of `axona-chat`, commit `2814af1`, version 0.125.0.
+Local, not deployed, pinned to kernel commit `c8c91ce`.
 
 - The session owns the peer's life. The app's own `pagehide` handler is gone.
 - The app's watchdog stays, for one case: a node that MAY serve and has zero peers. It
@@ -247,15 +275,16 @@ Local, not deployed, pinned to kernel commit `b2d1efc`.
 
 Each on the M4 MacBook Pro, in Node 24.14.1, each run alone, on 2026-12-22:
 
-- `npm test` in `axona-protocol` at `b2d1efc`: 368 of 368 files pass. Run beside other
+- `npm test` in `axona-protocol` at `c8c91ce`: 368 of 368 files pass. Run beside other
   work the same suite has failed files that pass alone.
-- `fence_env_gated_disconnect.mjs`: 68 checks. It was 49 at r3.
+- `fence_env_gated_disconnect.mjs`: 72 checks. It was 49 at r3.
 - `fence_child_step_down.mjs`: 50 checks. It was 44.
 - `fence_connect_cancel.mjs`: 11 checks, new.
 - Mutants, each a single deliberate break that turns at least one check red: 5 for the
-  grace and 3 more for the ruling, 9 for stress, 7 for the step-down, 8 for cancellation, 1 for the reported
+  grace and 3 more for the ruling, 5 for the move to `std`, 9 for stress, 7 for the step-down, 8 for cancellation, 1 for the reported
   failure.
-- `axona-chat` on kernel `b2d1efc`: 223 of 223 tests, was 210; 10 mutants red; `vite build`
+- `axona-chat` on kernel `c8c91ce`: 213 of 213 tests, was 210. Ten desktop-check tests
+  moved to the kernel with the code; 10 mutants red; `vite build`
   passes.
 
 What these do NOT show: no test cancels a live `RTCPeerConnection`. The web transport in
