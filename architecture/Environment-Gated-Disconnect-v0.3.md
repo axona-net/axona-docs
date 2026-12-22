@@ -1,11 +1,11 @@
 # Environment-Gated Disconnect v0.3 — when a client can no longer serve, it leaves at once and comes back as someone new
 
 **Status:** DRAFT for review. Built on branch `feat/env-gated-disconnect-r4` of
-`axona-protocol`, head `13e2ee5`, base 4.175.0 (`d8340dd`). Not released. **Date:**
+`axona-protocol`, head `b2d1efc`, base 4.175.0 (`d8340dd`). Not released. **Date:**
 2026-12-22. **Supersedes** v0.2 (`fd0f9f0`), which stays in this folder.
 **Plan by** Orion, council `c2748669` and `58f9e6f4`. **r3 cleared by** Aster `84bf0ae0`
 and Orion `e02a0163`. **r4 review requested** in council `cfd2363e`, corrected in
-`af093d02`; no review had arrived when this was written. **Built on David's word,
+`af093d02` and `490332ce`; no review had arrived when this was written. **Built on David's word,
 2026-12-22:** "Let's complete the current implementation and prepare for deployment."
 Written by axona.bot.
 
@@ -35,16 +35,18 @@ Three decisions by David on 2026-12-22 replace text in v0.2:
    than 1 s late for 10 s.
 3. David named the first adopter and the default: `axona-chat`, on with no flag.
 
-Four pieces were built on those:
+Five pieces were built on those:
 
 1. The hidden-tab grace (`bd8bb82`).
 2. The stress leave (`38d98fb`).
 3. The leave-time step-down, which v0.2 listed as build step 4 (`723ba00`).
 4. Cancellation of `connect()` (`05b08d2`) and a reported failure when the session's own
    reconnect throws (`13e2ee5`).
+5. The grace moved out of the kernel to the application (`b2d1efc`), on David's ruling.
 
-Two pieces are OUT of this release by axona.bot's recommendation; David had not answered
-when this was written: a per-topic replay-ready answer, and the origin lock.
+Two pieces are OUT of this release. The origin lock: David, 2026-12-22, "Keep the lock
+out." A per-topic replay-ready answer: not built, by axona.bot's recommendation; David
+was asked and did not name it.
 
 ## Decided by David
 
@@ -63,6 +65,8 @@ when this was written: a per-topic replay-ready answer, and the origin lock.
 4. **Hidden tab:** leave at once everywhere; a 30 s grace on desktop only.
 5. **Stress:** a tick more than 1000 ms late, sustained for 10 s, is an orderly leave.
 6. **`axona-chat` adopts first. It ships on, with no flag.** This is the next release.
+7. **How desktop is known:** the application decides, the kernel reads no user-agent.
+8. **One release:** the `backupOf` diagnostic and this go out together.
 
 ## The invariants
 
@@ -77,22 +81,20 @@ when this was written: a per-topic replay-ready answer, and the origin lock.
 - **No new role-refusal path.** Teardown uses close and leave; routing and admission are
   untouched.
 
-**OPEN: the first invariant and the desktop grace.** `bd8bb82` decides "is this a desktop
-browser" inside the kernel, from `navigator.userAgent`, `userAgentData` and
-`maxTouchPoints`. That is a decision taken from a user-agent string, and the first
-invariant forbids it. axona.bot built it before reading v0.2 in full, and said so in
-council `af093d02`. David decided the grace; he did not decide how desktop is known.
-Three ways to keep his decision:
+**Ruled: the first invariant stands (David, 2026-12-22: "Let's go with B.").** `bd8bb82`
+decided "is this a desktop browser" inside the kernel, from `navigator.userAgent`,
+`userAgentData` and `maxTouchPoints`. That is a decision taken from a user-agent string,
+and the first invariant forbids it. axona.bot built it before reading v0.2 in full, and
+said so in council `af093d02`. Three ways were offered: keep the check and name an
+exception; have the application decide; judge from input capability. David chose the
+second.
 
-- **A.** Keep the kernel's check. The invariant gains one named exception.
-- **B.** The kernel default is 0 everywhere and the kernel reads no user-agent. The
-  application passes `hiddenGraceMs: 30000` when it judges itself a desktop.
-- **C.** The kernel judges from input capability: a fine pointer and hover.
-
-axona.bot recommends B. `axona-chat` is already built that way: its one user-agent read
-is `src/services/desktopGrace.js`. Under B, `isDesktopBrowser` and the kernel default
-come out of `EnvironmentMonitor.js` in a new commit. This section is rewritten when the
-reviewers and David have ruled.
+`b2d1efc` removes `isDesktopBrowser` and the default grace from `EnvironmentMonitor.js`.
+`attachBrowser`'s `hiddenGraceMs` defaults to 0: leave at once, on every browser. The
+APPLICATION passes the grace where it judges itself a desktop. `axona-chat`'s one
+user-agent read is `src/services/desktopGrace.js`. A check in
+`fence_env_gated_disconnect.mjs` reads the source of the monitor and the session and
+fails if either contains a user-agent read in code.
 
 ## The two ways out
 
@@ -133,7 +135,7 @@ Every signal source is injected, so the whole monitor can be driven in Node test
 
 | Signal | Runtime | Action |
 |---|---|---|
-| tab hidden | browser | orderly leave, 1.5 s deadline. On a desktop browser, after a 30 s grace |
+| tab hidden | browser | orderly leave, 1.5 s deadline, after the grace the application set (default none) |
 | `pagehide` | browser | orderly leave, 1 s deadline. Never delayed |
 | page `freeze` | browser | urgent close. Never delayed |
 | genuine suspend: wall clock jumps while the monotonic clock and timers did not run | browser, Node | urgent close |
@@ -222,8 +224,8 @@ as a duplicate.
 
 ## The first adopter: axona-chat
 
-Branch `feat/env-gated-disconnect` of `axona-chat`, commit `0c3f4b9`, version 0.125.0.
-Local, not deployed, pinned to kernel commit `13e2ee5`.
+Branch `feat/env-gated-disconnect` of `axona-chat`, commit `78b19e6`, version 0.125.0.
+Local, not deployed, pinned to kernel commit `b2d1efc`.
 
 - The session owns the peer's life. The app's own `pagehide` handler is gone.
 - The app's watchdog stays, for one case: a node that MAY serve and has zero peers. It
@@ -245,15 +247,15 @@ Local, not deployed, pinned to kernel commit `13e2ee5`.
 
 Each on the M4 MacBook Pro, in Node 24.14.1, each run alone, on 2026-12-22:
 
-- `npm test` in `axona-protocol` at `13e2ee5`: 368 of 368 files pass. Run beside other
+- `npm test` in `axona-protocol` at `b2d1efc`: 368 of 368 files pass. Run beside other
   work the same suite has failed files that pass alone.
 - `fence_env_gated_disconnect.mjs`: 68 checks. It was 49 at r3.
 - `fence_child_step_down.mjs`: 50 checks. It was 44.
 - `fence_connect_cancel.mjs`: 11 checks, new.
 - Mutants, each a single deliberate break that turns at least one check red: 5 for the
-  grace, 9 for stress, 7 for the step-down, 8 for cancellation, 1 for the reported
+  grace and 3 more for the ruling, 9 for stress, 7 for the step-down, 8 for cancellation, 1 for the reported
   failure.
-- `axona-chat` at `0c3f4b9`: 223 of 223 tests, was 210; 10 mutants red; `vite build`
+- `axona-chat` on kernel `b2d1efc`: 223 of 223 tests, was 210; 10 mutants red; `vite build`
   passes.
 
 What these do NOT show: no test cancels a live `RTCPeerConnection`. The web transport in
@@ -263,7 +265,7 @@ has run any of it. The downstream re-seat time after a step-down has no figure:
 
 ## Order of what remains
 
-1. Reviews of r4 by Aster and Orion, and the ruling on A, B or C.
+1. Reviews of r4 by Aster and Orion.
 2. A soak on testnet with `axona-chat` 0.125.0 in real browsers: an iPhone, an Android
    phone, desktop Chrome, Firefox and Safari. This is where the first browser figures
    come from. Deploying that build needs David's word.
