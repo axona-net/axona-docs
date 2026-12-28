@@ -237,6 +237,32 @@ What it is, so a failure can be read:
 - PowerShell 5.1 strips double quotes from a native command's arguments, and the ssh shell
   is cmd.exe. Ship a `.ps1` with scp; never inline quoted code.
 
+## 6b. The keeper on the Mac and Linux hosts — a relay that dies comes back
+
+Since 2026-12-28 `air`, `m1` and `axona-linux` each run `ops/relay-keeper.sh` once a minute
+(a LaunchAgent on a Mac, a crontab line on Linux). It counts relays and, under the host's
+target, asks `add-relays.sh` for ONE more. It owns no process and never stops or replaces a
+relay. It exists because on 2026-12-24 07:06Z all five relays on axona-linux were killed by
+their own stall watchdog and the host ran none for four days. axona-win needs none: its
+services restart themselves.
+
+| Need | Do | Done when |
+|---|---|---|
+| See it | `ops/fleet.sh keeper` | each host reads `state=ok` with a heartbeat under 5 minutes old |
+| Install or change a host's row | `ops/fleet.sh keeper-install <host...>` | the report shows the host; then KILL ONE RELAY and watch it return. An install at target proves nothing |
+| Roll or add | nothing extra | `roll` and `add` write a hold on the host that lapses by itself after 30 minutes, and remove it when they end |
+| Stop a host's relays on purpose | `ops/fleet.sh hold <host>` FIRST, then stop them | the report shows `HOLD=forever`. Without the hold the keeper puts them back, one a minute |
+| End the maintenance | `ops/fleet.sh release <host>` | the report shows no HOLD |
+
+What the report can say that needs a hand: `ALERT(...)`, six tries in a row did not raise the
+count (it keeps trying every 30 minutes; read `~/.axona-relay-boot/keeper.log` on the host);
+`STALE: THE KEEPER IS NOT RUNNING`, the heartbeat is over 5 minutes old; `HOLD=forever` that
+nobody remembers setting. Nothing pushes any of these to a person: read the report.
+
+Its rules are tested on a fake host by `bash ops/test-relay-keeper.sh`. NOT yet tested on a
+real host: five dead at once, a hold during a real roll, a reboot, a crash loop reaching the
+alert.
+
 ## 7. Apps   **GATE: the pin, again**
 
 - [ ] `ops/release.sh apps <ver>` — refuses unless the front-door bridge serves the version;
