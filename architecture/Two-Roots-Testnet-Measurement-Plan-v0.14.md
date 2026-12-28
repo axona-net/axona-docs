@@ -6,7 +6,8 @@ run.
 **Date:** 2026-12-28 (UTC). Written by axona.bot.
 **Code under test:** `axona-protocol` branch `feat/two-roots-one-winner`, commit
 `7c0c3fc`, cleared by both reviewers for its test-only scope. Neither has cleared a
-deployment. It is built on kernel 4.173.0. See precondition 8.
+deployment. It is ten commits on top of the 4.175.0 tag (`9866a88`), and its package
+version reads 4.175.0. See precondition 8.
 **Tooling:** `axona-relay` branch `test/two-roots-measure-r26-token-gateway`, commit
 `974bfa2`, directory `ops/two-roots-measure/`. Forty suites, 296 checks, run on this Mac
 from 01:14Z to 01:17Z on 2026-12-28, all passing. Validated on this Mac only. Revisions
@@ -515,10 +516,13 @@ are changed.
    put them there at 18:05Z on 2026-12-21 as the testnet step of the 4.175.0 release.
    The six relays run relay 0.218.0 on kernel 4.173.0, the standing run of 12-20, which
    that release left alone. So testnet is a MIXED pair and has been since 12-21. This
-   sheet asks for no mixed fleet. The choice is David's: move the six relays to 4.175.0,
-   or state the mixed pair as a condition of the run. Aster's order, which I take:
-   prepare and revalidate a 4.175.0-matched build of the code under test FIRST, then ask
-   him. Nothing on testnet changes without his word.
+   sheet asks for no mixed fleet. THE CODE UNDER TEST IS ALREADY ON 4.175.0, so relays
+   built from it would match the bridges. What does not match is the six relays running
+   NOW. So run 0 needs those six replaced by relays built from the code under test, which
+   it needed in any case, and that replacement is a relay change that needs David's word.
+   CORRECTED in this file on 2026-12-28: its first commit (`7861662`) said the code under
+   test was on 4.173.0 and needed a 4.175.0 build. I had not looked. `git merge-base`
+   shows the tag is its ancestor.
 9. This Mac's network: ten of ten pings to its gateway at the start.
 10. The six relays are meshed before the cut: from six fresh dumps, each bound to the
     roster's node id, every one of the nine pairs across the two groups lists the other
@@ -595,7 +599,7 @@ NOT built, and required before any request:
 6. Whatever writes the manifest and the preflight's challenge on the six real relays.
 7. A record of control changes between two polls, and the binding of each status to
    the pid and start time of the frozen roster. Both are named to the reviewers.
-8. A build of the code under test on kernel 4.175.0, revalidated. See precondition 8.
+8. A relay build that vendors the code under test, for the six slots. See precondition 8.
 
 ## What is not asked for
 
@@ -622,8 +626,8 @@ mixed fleet. No second run.
   unknown at item 19 and measures nothing.
 - If bridges at kernel 4.175.0 behave differently toward relays at 4.173.0. Testnet has
   been that mixed pair since 12-21. Nothing here has measured it.
-- If the code under test does not rebase cleanly onto 4.175.0, or behaves differently
-  there. Every figure for `7c0c3fc` is on 4.173.0.
+- If a relay build that vendors `7c0c3fc` behaves differently from the in-memory kernel
+  the figures for `7c0c3fc` come from. No such relay build has been run.
 - If one dropped ping on wifi ends run 0. Under the agreed trial rule it does, and the
   run then measures nothing.
 - If the first-connection rate is not what a relay sees. The capture used two peers in
