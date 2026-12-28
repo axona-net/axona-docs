@@ -5,7 +5,7 @@ against that tag and `app.js` passes `node --check`. It has NOT been run on a
 live network.
 
 What is the least code a browser application needs to be a well-behaved Axona
-node? This example is one answer: about 140 lines, no build step, no framework.
+node? This example is one answer: about 175 lines, no build step, no framework.
 
 It is NOT a chat application. It has one topic, no handles, no pending-send
 tracking and no replay of stranded messages. For those, read
@@ -69,6 +69,24 @@ starts.
 answered and no WebRTC peer formed inside 10 seconds. Press Reconnect to try
 again.
 
+Two more cases are handled in `app.js` and were NOT run in a browser. They were
+read against `std/session.js` at v4.176.1 only.
+
+**End the generation while the subscribe is pending.** Hide the tab on a phone,
+or go offline, between `generation N: node …` and the first history row. Expect
+`generation N: leaving …` and no send-ready peer afterwards: typing a message
+logs `off the mesh: nothing sent`. `onStartSubscriptions` sets `peer` only after
+the subscribe resolves, and only if the generation's `signal` has not aborted.
+
+**Make the subscribe throw.** Change `TOPIC.region` to a canonical region with
+no live node, so `sub` throws `REGION_UNPOPULATED`. Expect, among other lines,
+`generation N: subscribe failed: REGION_UNPOPULATED`, then
+`generation N: leaving (subscribe-failed, orderly leave)`, then
+`generation N: retrying in 2000 ms`, and a new generation after the wait. The
+wait doubles to 30 seconds. The session calls `onConnectError` for none of this: the page
+catches the error inside `onStartSubscriptions` and retries through
+`session.suspend()` and `session.resume()`.
+
 ## What the session does, and what this file does
 
 The session ends the node when the monitor says the page cannot serve, and
@@ -78,6 +96,10 @@ asks for a new one when it can. Everything else is in `app.js`:
   fresh node identity each time.
 - **The subscriptions.** `onStartSubscriptions` subscribes again on every new
   node. The session keeps no list.
+- **The send-ready peer.** `peer` is set after the subscribe resolves, if the
+  generation is still current. `onStopSubscriptions` clears it.
+- **A subscribe that fails.** The session keeps the node and reports nothing.
+  `retrySubscribe` ends that node and asks for a new one after a wait.
 - **The grace.** `hiddenGraceMs(window)` decides desktop or not. Leave the
   option out and every hidden tab leaves at once.
 - **The duplicates.** A new node replays history. The page keys its list by

@@ -64,6 +64,46 @@ wrong in these places:
   at once when the demand reaches a root that has not published in the last 20
   seconds. Neither timing was measured at 4.176.1.
 
+Corrected again the same day after Aster's review:
+
+- **AI Grounding (Program 2), Programmer Guide §4.4, API Reference §S4, and
+  `examples/session-pubsub-browser/app.js`: the peer handed to the app.** The
+  Grounding set `peer = p` after `await p.sub()` with no check, so a generation
+  that ended during the subscribe left the app holding a retired peer. The
+  Guide, the API Reference and the example set it before the subscribe, so the
+  app could send on a peer with no subscription. All four now assign after the
+  await, only `if (!signal.aborted)`, and drop rows once the signal has aborted.
+- **All four documents and the example: a subscribe that fails.** None said
+  what happens when `onStartSubscriptions` throws. The session reports it
+  nowhere: `whenRegistered(gen)` resolves `'aborted'`, the state stays
+  `'starting-subscriptions'`, the peer stays, `start()` resolves the same
+  generation, and `onConnectError` is not called. Catch inside the callback,
+  rethrow, and retry through `session.suspend()` and `session.resume()`.
+- **API Reference, AI Grounding and AI Reference: verifying authorship.** The
+  API Reference sample tested `.ok` alone, and an unsigned envelope verifies
+  `{ ok: true, signed: false }`. All three now show one helper,
+  `confirmAuthor`: pull the copy, require the same `msgId`, `ok` and `signed`,
+  the expected topic, and a signer key the app already trusts. A subscriber's
+  kernel does not verify an ordinary delivered row.
+- **AI Grounding (rule 5, Program 1) and Programmer Guide §5.11: "delivered".**
+  They treated the return of your own `msgId` as delivery. It is this node's
+  own echo. It does not show that another reader received the message. The
+  Guide now lists what each readiness step proves.
+- **API Reference, `connect()` result.** "Or use a managed session" read as if
+  the session watched the mesh links. It reacts to the environment only.
+- **Programmer Guide §5.11, the watchdog sample.** It treated a null
+  `session.peer` as a failed connect, and it could carry an outage clock from
+  one node to the next. It now counts links only while `session.state` is
+  `'active'` and clears the clock in every other state and on every new
+  generation.
+- **API Reference, Programmer Guide §5.12 and AI Reference:
+  `leave({ hardDeadlineMs })`.** They said nothing more is sent once the
+  deadline passes. The deadline is a budget shared by the drain, the handoff
+  and the notice. The step-down is not gated on it and may still send a REHOME
+  to each reader and an UNSUB to the parent.
+- **Programmer Guide, API Reference and AI Reference: `peer.metrics()`.** A
+  result can come from cache with `stale: false`. Check its `ts`.
+
 No other errata are open against the v4.176.1 set.
 
 ---

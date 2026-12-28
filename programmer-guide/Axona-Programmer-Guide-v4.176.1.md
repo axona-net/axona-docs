@@ -527,7 +527,8 @@ peer under one fresh node identity.
 import { connect } from '@axona/protocol';
 import { createManagedSession, EnvironmentMonitor, attachBrowser, hiddenGraceMs } from '@axona/protocol/std';
 
-let peer = null;
+let peer = null;                 // the SEND-READY peer: subscribed, of the current generation. null otherwise
+let retryMs = 2_000;             // wait before retrying a failed subscribe: your choice, not a kernel constant
 const monitor = new EnvironmentMonitor();
 
 const session = createManagedSession({
@@ -536,15 +537,35 @@ const session = createManagedSession({
     const { peer } = await connect({ bridge: BRIDGE, location: HERE, author: false, signal });
     return peer;                                    // a NEW node every time
   },
-  onStopSubscriptions:  ({ reason, urgent }) => { peer = null; },             // synchronous
+  onStopSubscriptions:  ({ reason, urgent }) => { peer = null; },             // synchronous; the signal has aborted
   onStartSubscriptions: async ({ peer: p, nodeId, sessionGen, signal }) => {
-    peer = p;
-    await p.sub(TOPIC, onEnvelope, { since: 'all' });                         // subscribe AGAIN, every generation
+    try {                                                                     // subscribe AGAIN, every generation
+      await p.sub(TOPIC, (env) => { if (!signal.aborted) onEnvelope(env); }, { since: 'all' });
+    } catch (err) {
+      if (signal.aborted) return;                   // the generation ended first: nothing failed
+      showOffline(err);
+      retrySubscribe(sessionGen);                   // the session reports this nowhere and does not retry
+      throw err;                                    // whenRegistered(gen) resolves 'aborted'
+    }
+    if (signal.aborted) return;                     // ended while the subscribe was pending: p is retired
+    peer = p;                                       // only now may the app send on it
+    retryMs = 2_000;
   },
   onDisconnected: ({ reason, report }) => {},      // the old node's transport has stopped
   onConnectError: (err) => showOffline(err),       // a return the session started, whose connect() threw
   onCloseError:   ({ report }) => {},              // the old transport would not stop
 });
+
+// The subscribe threw on a live node. End that node, wait, ask for a new one.
+async function retrySubscribe(gen) {
+  await session.suspend('subscribe-failed');        // onStopSubscriptions, then an orderly leave
+  const wait = retryMs;
+  retryMs = Math.min(retryMs * 2, 30_000);
+  await new Promise((r) => setTimeout(r, wait));
+  if (session.gen !== gen || session.state === 'closed') return;   // something else moved the session on
+  try { await session.resume(); }                   // clears the suspension, starts a NEW generation
+  catch (err) { showOffline(err); }
+}
 
 attachBrowser(monitor, window, document, { hiddenGraceMs: hiddenGraceMs(window) });
 await session.start();
@@ -581,6 +602,29 @@ complete page is in
   generation.
 - **Stop using the old peer.** After `onStopSubscriptions` returns, nothing of
   that peer may be used. Drop your reference in that callback.
+- **Expose the peer after the subscribe, and only if the generation is still
+  current.** The `signal` handed to `onStartSubscriptions` aborts when the
+  session ends that generation, just before `onStopSubscriptions` runs. A
+  generation can end while `await p.sub()` is pending: an urgent close, a tab
+  hidden on a phone. Code that then writes `peer = p` after the await has put
+  back a RETIRED peer. Code that writes it before the await offers a peer with
+  no subscription. Assign after the await, inside `if (!signal.aborted)`, and
+  drop rows once the signal has aborted.
+- **Catch a subscribe that fails.** If `onStartSubscriptions` throws, the
+  session tells nobody. `whenRegistered(gen)` resolves `'aborted'`,
+  `session.state` stays `'starting-subscriptions'`, the session keeps the peer,
+  and `session.start()` resolves the same generation again. `onConnectError`
+  is NOT called: it reports only a `connect` the session itself began. Catch
+  inside the callback. If `signal.aborted`, return: the generation ended first.
+  Otherwise report the error, rethrow it, and retry as `retrySubscribe` does.
+  `session.suspend(reason)` ends the generation with an orderly leave and
+  holds the session off. `session.resume()` clears that and starts a new
+  generation. A callback that catches and returns normally makes
+  `whenRegistered` resolve `'registered'` with nothing subscribed. The 2 to 30
+  second wait is the sample's choice. The session adds its own wait on top
+  when the last generation started less than 30 seconds ago. An app with a
+  suspend of its own checks its own flag before it calls `resume()`. Do not
+  retry an error that cannot change, such as `PUBLISH_INVALID_TOPIC`.
 - **Pass the grace.** `attachBrowser` waits 0 ms by default: every hidden tab
   leaves at once. Pass `hiddenGraceMs: hiddenGraceMs(window)` to give a desktop
   browser 30 seconds. A phone or tablet still leaves at once.
@@ -606,7 +650,7 @@ The rest of the handle:
 | `session.close()` | end for good: an orderly leave, then nothing more |
 | `session.state` | `'idle'`, `'connecting'`, `'starting-subscriptions'`, `'active'`, `'stopping'`, `'disconnected'`, `'close-failed'`, `'closed'` |
 | `session.gen`, `session.peer` | the current generation number and its peer (`null` while off) |
-| `session.whenRegistered(gen)` | resolves once your `onStartSubscriptions` has settled for that generation. `start()` resolves BEFORE that, so await this before you publish. It resolves `'aborted'` for a generation that ended first |
+| `session.whenRegistered(gen)` | resolves once your `onStartSubscriptions` has settled for that generation. `start()` resolves BEFORE that, so await this before you publish. It resolves `'aborted'` for a generation that ended first, and for one whose `onStartSubscriptions` threw |
 | `session.whenSeated(gen, { topics, timeoutMs })` | resolves `{ status: 'seated' \| 'partial-timeout' \| 'aborted', seated, timedOut }` when `peer.isSeated(topic)` is true for the topics, or 5 seconds pass |
 
 `'seated'` proves the node holds a subscription seat on the topic. It does NOT
@@ -794,6 +838,11 @@ second cycle. If no snapshot lands inside your window the call returns
 full cycle, or subscribe as above and keep the subscription open. How long the
 demand takes to reach the root was not measured at 4.176.1.
 
+**A result can come from cache.** The call reads the metric topic from its
+history, so a snapshot published before you asked counts, and `stale` is then
+`false`. Check `snap.ts`: it is the root's clock when it took the newest
+snapshot in the result.
+
 - **`stale: true` means *unknown*.** It does NOT mean zero.
 - **Counts are advisory.** The metric topic is open and anyone can publish to
   it. Decorate with the numbers. Never authorize with them.
@@ -861,11 +910,12 @@ connections from the transport `connect()` returned:
 
 ```js
 let transport = null;                      // set from connect()'s result, inside the session's connect callback
-let zeroSince = null;
+let zeroSince = null;                      // when THIS generation's links first read 0
+let watchedGen = 0;
 
-setInterval(async () => {
-  if (!monitor.serving) return;            // off the mesh on purpose: nothing is wedged
-  if (!session.peer) return retryStart();  // a connect failed: try again, on a backoff
+const watchdog = setInterval(async () => {
+  if (session.gen !== watchedGen) { watchedGen = session.gen; zeroSince = null; }   // a new node inherits no old outage
+  if (!monitor.serving || session.state !== 'active') { zeroSince = null; return; }
   const links = transport.meshBoundCount();           // open, authenticated connections
   if (links > 0) { zeroSince = null; return; }
   zeroSince ??= Date.now();
@@ -875,17 +925,43 @@ setInterval(async () => {
     await session.resume().catch(showOffline);
   }
 }, 5_000);
+
+function stopWatchdog() { clearInterval(watchdog); zeroSince = null; }
 ```
+
+Only `'active'` has links to count. `'connecting'` and
+`'starting-subscriptions'` mean a start is in progress: leave it alone.
+`'stopping'` and `'disconnected'` mean there is no live node: it is ending,
+the session is suspended, the monitor holds it off, or a connect failed.
+`'close-failed'` is the session's to settle. The outage clock is cleared in
+every state but `'active'`, and whenever `session.gen` changes.
+
+A null `session.peer` is NOT a failure by itself: it is null during every
+suspend and every connect. A connect that failed is reported where it failed,
+to the `catch` around `start()` or `resume()` and to `onConnectError`. Retry
+from there, on your own backoff.
 
 The 5 and 25 seconds are axona-chat's choices, and so is its backoff between
 rebuild attempts: 10 seconds, doubling to 60. They are not kernel constants.
 The rebuild goes *through the session*, so the two parts never fight: the
 watchdog does nothing while the monitor says the page cannot serve.
 
-**Confirm sends by their echo.** Keep each publish as *pending* until your own
-`msgId` comes back through your subscription while the node has an open
-connection. An echo on a node with none proves only that your own process heard
-you.
+**Confirm sends by their echo, and call it an echo.** Keep each publish as
+*pending* until your own `msgId` comes back through your subscription while the
+node has an open connection. This is a heuristic. It shows that THIS node saw
+its own publish come back. It does not show that any other reader received it.
+An echo on a node with no open connection proves only that your own process
+heard you.
+
+Readiness comes in this order, and each step proves one thing:
+
+| Step | What it proves |
+|---|---|
+| 1. `connect()` resolved | With the defaults, one live WebRTC connection existed at that moment. Nothing about any topic. |
+| 2. `await session.whenRegistered(gen)` is `'registered'` | Your `onStartSubscriptions` finished without throwing and the generation had not ended. Each `peer.sub()` has sent its request. No answer is implied. |
+| 3. `(await session.whenSeated(gen, { topics })).status` is `'seated'` | `peer.isSeated(topic)` is true for each topic: the node holds the subscription and is the topic's root or has a committed attachment to its tree. NOT that your app has read the replay. |
+| 4. your own `msgId` arrives in your handler | The publish reached a root and came back to this node. If this node is the root, it never left the process. |
+| 5. another reader reports it | Somebody else received it. No kernel call gives you this. It takes a second node, or a reply your application defines. |
 
 **Replay what a dead node stranded.** A `makeMessage` body has no timestamp, so
 publishing the *same body* under the *same author* gives the *same `msgId`*. A
@@ -910,8 +986,12 @@ const report = await peer.leave({ hardDeadlineMs: 1500 });
 
 `leave()` hands the topics this node was serving to other nodes, tells its
 neighbours it is going, and stops the transport. `hardDeadlineMs` is ONE
-deadline for everything sent on the wire. When it passes, nothing more is sent.
-It does not bound the local teardown after it. `report.handoff` is `'none'`,
+budget for the waits on the wire: the drain, the handoff and the notice to
+neighbours each wait at most what is left of it. It is NOT a promise of
+silence afterwards. The step-down between the handoff and the notice runs once
+whatever is left, and for a topic this node relays to readers it may still
+send each reader a REHOME and the parent an UNSUB. The budget does not bound
+the local teardown either. `report.handoff` is `'none'`,
 `'completed'`, `'partial-timeout'`, `'failed'` or `'not-started'`, and
 `report.closed` says whether the transport stopped.
 

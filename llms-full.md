@@ -49,8 +49,10 @@ There is no broker, no account and no database.
    `ready.timeoutMs` (default 10 s) throws `MESH_UNREACHABLE`. Catch it. It
    does not resolve `{ ready: false }`.
 5. **A publish returns no delivery acknowledgment.** `pub` resolves with the
-   `msgId` once the message is handed to the mesh. To confirm delivery,
-   subscribe to the topic and watch for that `msgId`.
+   `msgId` once the message is handed to the mesh. Seeing that `msgId` come
+   back through your own subscription is a HEURISTIC: it shows this node saw
+   its own publish return. It does not show that any other reader received
+   it.
 6. **One publish fits one wire frame.** The signed envelope may cost at most
    `WIRE_BODY_MAX` = 61,440 UTF-8 bytes inside a frame: the 64 KiB
    `WIRE_FRAME_CEILING` less the 4 KiB `WIRE_FRAME_RESERVE`, measured after
@@ -142,7 +144,9 @@ await peer.sub(topic, (row) => {
 
 const msgId = await peer.pub(topic, makeMessage('hello from node'), { signWith: author });
 for (let i = 0; i < 100 && !seen.has(msgId); i++) await new Promise((r) => setTimeout(r, 100));
-console.log(seen.has(msgId) ? 'delivered' : 'not seen in 10 s');
+// A heuristic. The echo shows THIS node saw its own publish come back. It does
+// not show that any other reader received it.
+console.log(seen.has(msgId) ? 'echoed back to this node' : 'no echo in 10 s');
 
 await disconnect();                                      // leave, then stop
 process.exit(0);
@@ -162,7 +166,8 @@ const location = { lat: 38.0, lng: -77.0 };
 const topic    = { region: regionNameForLatLng(location.lat, location.lng), name: 'hello-world' };
 const author   = await createAuthorIdentity({ persistAs: 'myapp:author' });  // ONE author for every node
 
-let peer = null;                 // the current node, or null while off the mesh
+let peer = null;                 // the SEND-READY node: subscribed, of the current generation. null otherwise
+let retryMs = 2_000;             // wait before retrying a failed subscribe: the app's choice, not a kernel constant
 const seen = new Set();          // msgIds already shown: every new node replays history
 
 const onRow = (row) => {
@@ -176,17 +181,37 @@ const session = createManagedSession({
   monitor,
   // Mint a NEW node. Pass the signal. Return the PEER, not connect()'s result.
   connect: async ({ signal }) => (await connect({ bridge: BRIDGE, location, author: false, signal })).peer,
-  // Synchronous. Drop every reference to the old node.
+  // Synchronous. The generation's signal has already aborted. Drop every reference to the old node.
   onStopSubscriptions: ({ reason }) => { peer = null; console.log('off the mesh:', reason); },
   // The session re-subscribes NOTHING. Do it here, for every new node.
-  onStartSubscriptions: async ({ peer: p }) => {
-    await p.sub(topic, onRow, { since: 'all' });
-    peer = p;
+  onStartSubscriptions: async ({ peer: p, sessionGen, signal }) => {
+    try {
+      await p.sub(topic, (row) => { if (!signal.aborted) onRow(row); }, { since: 'all' });
+    } catch (err) {
+      if (signal.aborted) return;                 // the generation ended first: nothing failed
+      console.error('subscribe failed:', err.code ?? err.message);
+      retrySubscribe(sessionGen);                 // the session reports this NOWHERE and does not retry
+      throw err;                                  // so whenRegistered(gen) resolves 'aborted', not 'registered'
+    }
+    if (signal.aborted) return;                   // ended while the subscribe was pending: p is RETIRED
+    peer = p;                                     // only now may send() use it
+    retryMs = 2_000;
   },
   onConnectError: (err) => console.error('reconnect failed:', err.code ?? err.message),
   onCloseError:   ({ report }) => console.error('old node did not close:', report.closeError),
 });
 attachBrowser(monitor, window, document, { hiddenGraceMs: hiddenGraceMs(window) });
+
+// The subscribe threw on a live node. End that node, wait, ask for a new one.
+async function retrySubscribe(gen) {
+  await session.suspend('subscribe-failed');      // onStopSubscriptions, then an orderly leave
+  const wait = retryMs;
+  retryMs = Math.min(retryMs * 2, 30_000);
+  await new Promise((r) => setTimeout(r, wait));
+  if (session.gen !== gen || session.state === 'closed') return;   // something else moved the session on
+  try { await session.resume(); }                 // clears the suspension, starts a NEW generation
+  catch (err) { console.error('connect failed:', err.code ?? err.message); }
+}
 
 export async function send(text) {
   if (!peer) throw new Error('off the mesh');
@@ -212,6 +237,26 @@ The session ends nodes and starts new ones. Everything else is yours:
    subscriptions and replays none. `start()` resolves with the generation
    number before this callback has finished: `await
    session.whenRegistered(gen)` says when it has.
+   - **Expose the peer AFTER the subscribe, and only if `!signal.aborted`.**
+     The `signal` passed to this callback aborts when the session ends the
+     generation, before `onStopSubscriptions` runs. A generation can end while
+     `await p.sub()` is pending. Assigning the peer after the await without
+     the check hands the app a RETIRED peer. Assigning it before the await
+     exposes a peer with no subscription.
+   - **Drop rows once `signal.aborted`.** Wrap the row callback.
+   - **A subscribe that throws is SILENT.** `whenRegistered(gen)` resolves
+     `'aborted'`, `session.state` stays `'starting-subscriptions'`, the
+     session keeps the peer, and `session.start()` resolves the same
+     generation. `onConnectError` is NOT called: it reports only a `connect`
+     the session began. Catch inside the callback. If `signal.aborted`,
+     return: the generation ended first. Otherwise report it, rethrow, and
+     retry as `retrySubscribe` does: `await session.suspend(reason)` ends the
+     generation and holds the session off, `session.resume()` clears that and
+     starts a new one. A callback that catches and returns normally makes
+     `whenRegistered` resolve `'registered'` with no subscription. The 2 s to
+     30 s wait is the app's choice. The session adds its own 2 s to 30 s wait
+     when the last generation started under 30 s ago. An app that also
+     suspends for its own reasons checks its own flag before `resume()`.
 4. **Dedupe by `msgId` across nodes.** `since: 'all'` on a new node delivers
    the cached history again.
 5. **Pass `hiddenGraceMs(window)` to `attachBrowser`.** It is 30 s on a
@@ -340,6 +385,45 @@ const out  = await peer.pullOutcome(msgId, { topic });
 means a holder had nothing OR nobody answered. Use `pullOutcome` when silence
 must not read as absence.
 
+### Who wrote this message? — `confirmAuthor`
+
+A root verifies a publish when it takes it. A subscriber's kernel does NOT
+verify a delivered row: `row.signerPubkey` on an ordinary row is a claim. To
+name an author, run this, and copy it whole:
+
+```js
+import { verifyEnvelope, deriveTopicId } from '@axona/protocol';
+
+// Resolves the VERIFIED envelope when `trustedAuthorId` signed `msgId` on `topic`.
+// Resolves null otherwise: authorship is unconfirmed.
+// `topic` is the full descriptor, region included. `trustedAuthorId` is a key the app already trusts.
+async function confirmAuthor(peer, topic, msgId, trustedAuthorId) {
+  try {
+    const stored = await peer.pull(msgId, { topic });           // the stored copy, never a delivered row
+    if (!stored || stored.msgId !== msgId) return null;         // gone, or another message: the kernel does not compare
+    const res = await verifyEnvelope(stored);
+    if (res.ok !== true || res.signed !== true) return null;    // an unsigned envelope is { ok: true, signed: false }
+    if (await deriveTopicId(stored.topic) !== await deriveTopicId(topic)) return null;   // signed for another topic
+    if (stored.signerPubkey !== trustedAuthorId) return null;   // a valid signature by somebody else
+    return stored;                                              // use stored.message, not the row's
+  } catch { return null; }
+}
+```
+
+1. Verify a PULLED copy, never a delivered row. Delivery replaced the row's
+   `ts` and `seq`, and the signature covers the publisher's.
+2. Require `ok === true` AND `signed === true`. An unsigned envelope verifies
+   `{ ok: true, signed: false }`.
+3. Require the pulled copy's `msgId` to equal the one asked for. The kernel
+   does not compare a pull reply with the id requested.
+4. Require the pulled copy's topic to derive to the expected topic id.
+5. Compare `signerPubkey` with a key the app ALREADY trusts. A valid
+   signature says a key signed the message. It does not say whose key it is.
+6. Use the verified copy's `message`, not the row's.
+7. If any step fails, or the message cannot be pulled (killed, expired after
+   24 h, evicted from a full cache, nobody answered), authorship is
+   UNCONFIRMED. Show the message as such, or not at all.
+
 ## Messages other apps can read — std/message
 
 ```js
@@ -465,8 +549,12 @@ Switch on `err.code`. The full table is Reference §14.
 | `region: 'eucentral'`, `'uknorth'`, an invented name (unknown region: throws) | `regionNameForLatLng(lat, lng)` or a name from `CANONICAL_REGIONS` |
 | `peer.host(myTopic)` to keep my topic alive | Nothing. Roots are chosen by address. Relays run `peer.host()`. |
 | `if (row.deleted) return;` as the only guard | Guard `row.terminated` too: that row has no `message` and no `msgId`. |
-| `await verifyEnvelope(row)` on a delivered row | It returns `bad_signature` for a signed row: delivery replaced `ts` and `seq`. Verify `await peer.pull(row.msgId, { topic })`, and require `.ok`, `.signed` and the same `msgId`. |
-| `if (!(await verifyEnvelope(env)))` | The result is an object. Test `.ok`. |
+| `await verifyEnvelope(row)` on a delivered row | It returns `bad_signature` for a signed row: delivery replaced `ts` and `seq`. Use `confirmAuthor` (above): it verifies a PULLED copy. |
+| `if (!(await verifyEnvelope(env)))`, or testing `.ok` alone | The result is an object, and an unsigned envelope verifies `{ ok: true, signed: false }`. Require `.ok === true` AND `.signed === true`. |
+| Naming an author from `row.signerPubkey` on a delivered row | A subscriber's kernel does not check a delivered row's signature. Treat authorship as unconfirmed until `confirmAuthor` returns the envelope. |
+| `peer = p` before `await p.sub(...)`, or after it with no `signal.aborted` check | Program 2: assign after the await, only `if (!signal.aborted)`. |
+| Expecting `onConnectError` when a subscribe throws | It is not called. Catch inside `onStartSubscriptions` (Program 2). |
+| "Delivered" shown because your own `msgId` came back | That is this node's own echo. Label it so. |
 | A watchdog on `peer.peers().length` | `transport.meshBoundCount()` inside a managed session |
 | Saving `peer.nodeId` or a node identity for the next run | A node id lives as long as its peer. Persist the author key only. |
 | `new EnvironmentMonitor({ onLoss, onReady })` plus a session | The session replaces both handlers. |
@@ -717,7 +805,7 @@ them, with the original as `cause`.
 | `peer.nodeId` | Getter. This node's 66-hex id, or `null`. It names this peer for as long as this peer lives. A new peer has a new id. |
 | `peer.ready({ minPeers = 4, timeoutMs = 10_000, stableMs = 1500, pollMs = 150, signal })` | Resolves `{ ready, peers, ms, reason }`. Never rejects. `reason`: `'minPeers'` (table reached `minPeers`), `'stable'` (non-zero and unchanged for `stableMs`), `'timeout'` (`ready` is `peers > 0`), `'aborted'` (`signal`), `'stopped'` (the peer was closed under the wait). `connect()` already awaits it. |
 | `peer.isSeated(topic)` | `Promise<boolean>`. True when this node has a local subscription to `topic` AND either roots it or holds a committed attachment to its tree. It proves a subscription seat. It does NOT prove the application has processed replay. Never throws; an unreadable topic is `false`. |
-| `peer.leave({ drain = true, notify = true, timeoutMs = 5000, hardDeadlineMs })` | Graceful exit. Order: wait for unconfirmed publishes and kills (up to `timeoutMs`, ending early when the pending set stops shrinking for 1.5 s); hand each rooted topic's cache to an heir; step down; tell peers; stop the transport. `hardDeadlineMs` is ONE deadline for all the wire work. It does not bound the local teardown after it. Resolves with the report below when the transport has stopped. Never throws. |
+| `peer.leave({ drain = true, notify = true, timeoutMs = 5000, hardDeadlineMs })` | Graceful exit. Order: wait for unconfirmed publishes and kills (up to `timeoutMs`, ending early when the pending set stops shrinking for 1.5 s); hand each rooted topic's cache to an heir; step down; tell peers; stop the transport. `hardDeadlineMs` is ONE budget shared by the waits on the wire (drain, handoff, notice). It is NOT a promise that nothing is sent after it: the step-down runs once whatever is left and may still send a REHOME to each reader and an UNSUB to the parent of a topic this node relays. It does not bound the local teardown after it. Resolves with the report below when the transport has stopped. Never throws. |
 | `peer.closeUrgent()` | Close locally, at once. Sends nothing: no drain, no handoff, no notice. Pending pulls settle as `{ kind: 'aborted' }`. Resolves `{ handoff: 'skipped-urgent', rolesAtStart, pullsAborted, closed, closeError?, elapsedMs }`. Never throws. Calling it again asks the transport to stop again. |
 | `peer.stop()` | Stop the peer's own machinery without the graceful exit. Does not stop the transport. |
 | `disconnect()` | From `connect()`: `leave`, `stop`, `transport.stop`. |
@@ -1005,6 +1093,9 @@ const sub = await peer.sub(metricTopic(await deriveTopicId(topic)), (row) => {
   snapshot, and combines them: `subscribers` is SUMMED; `current_count`,
   `seq`, `bytes`, `publishes` are the MAXIMUM. `cohortSize` is how many roots
   reported. `stale: true` means none did, and every count is then `0`.
+- A result may come from cache: the call subscribes with `since: 'all'`, so
+  a snapshot published before the call counts and `stale` is `false`. Check
+  `ts`, the root's clock when it took the newest snapshot in the result.
 - `current_count`: messages cached now. `seq`: the root's message counter,
   kills included.
 - Snapshots are published unsigned on an open topic. `signer` is `null` for
@@ -1112,11 +1203,46 @@ cannot be moved to another topic.
 **Do not call `verifyEnvelope` on a row a handler received.** Delivery
 replaces `ts` and `seq` with the root's values, and the signature covers the
 publisher's. The call returns `{ ok: false, reason: 'bad_signature' }` for a
-valid signed message. To check a signature yourself, `pull` the message by
-`msgId` and verify that envelope: `pull` returns it with the publisher's own
-`ts` and `seq`. Require `res.ok`, `res.signed === true` and
-`env.msgId === msgId`. The kernel does not compare a pull reply with the id
-asked for, and an unsigned envelope verifies `{ ok: true, signed: false }`.
+valid signed message. `pull` returns the envelope with the publisher's own
+`ts` and `seq`.
+
+**A delivered row is not authenticated by the subscriber's kernel.** The root
+verified the publish. The node that receives the DELIVER does not verify the
+body, so `row.signerPubkey` on an ordinary row is a claim. To name an author,
+use this helper. It is the same one the Grounding and the API Reference show:
+
+```js
+import { verifyEnvelope, deriveTopicId } from '@axona/protocol';
+
+// Resolves the VERIFIED envelope when `trustedAuthorId` signed `msgId` on `topic`.
+// Resolves null otherwise: authorship is unconfirmed.
+// `topic` is the full descriptor, region included. `trustedAuthorId` is a key the app already trusts.
+async function confirmAuthor(peer, topic, msgId, trustedAuthorId) {
+  try {
+    const stored = await peer.pull(msgId, { topic });           // the stored copy, never a delivered row
+    if (!stored || stored.msgId !== msgId) return null;         // gone, or another message: the kernel does not compare
+    const res = await verifyEnvelope(stored);
+    if (res.ok !== true || res.signed !== true) return null;    // an unsigned envelope is { ok: true, signed: false }
+    if (await deriveTopicId(stored.topic) !== await deriveTopicId(topic)) return null;   // signed for another topic
+    if (stored.signerPubkey !== trustedAuthorId) return null;   // a valid signature by somebody else
+    return stored;                                              // use stored.message, not the row's
+  } catch { return null; }
+}
+```
+
+1. Verify a PULLED copy, never a delivered row. Delivery replaced the row's
+   `ts` and `seq`, and the signature covers the publisher's.
+2. Require `ok === true` AND `signed === true`. An unsigned envelope verifies
+   `{ ok: true, signed: false }`.
+3. Require the pulled copy's `msgId` to equal the one asked for. The kernel
+   does not compare a pull reply with the id requested.
+4. Require the pulled copy's topic to derive to the expected topic id.
+5. Compare `signerPubkey` with a key the app ALREADY trusts. A valid
+   signature says a key signed the message. It does not say whose key it is.
+6. Use the verified copy's `message`, not the row's.
+7. If any step fails, or the message cannot be pulled (killed, expired after
+   24 h, evicted from a full cache, nobody answered), authorship is
+   UNCONFIRMED. Show the message as such, or not at all.
 
 **Size.** One publish must fit one frame on the wire.
 
@@ -1358,10 +1484,10 @@ const session = createManagedSession({ monitor, connect, onStopSubscriptions, on
 |---|---|---|
 | `connect({ gen, signal })` | yes | Build and start a NEW node and resolve with the PEER (an object with `nodeId`, `leave`, `closeUrgent`, `isSeated`). With `connect()` from the kernel: `(await connect({ ..., signal })).peer`. Pass `signal`: it aborts when the generation is cancelled. A custom connector that rejects must say what it left: set `closed: true` on the error, or provide `cleanup`. `connect()` does. |
 | `onStopSubscriptions({ sessionGen, reason, urgent })` | yes | SYNCHRONOUS. Called before the node is closed. Drop every reference to it. |
-| `onStartSubscriptions({ peer, nodeId, nodeIdChanged, sessionGen, signal, reason })` | yes | Subscribe here, for every new node. `signal` aborts when this node is ended. May be async. |
+| `onStartSubscriptions({ peer, nodeId, nodeIdChanged, sessionGen, signal, reason })` | yes | Subscribe here, for every new node. `signal` aborts when this node is ended, before `onStopSubscriptions` runs. May be async. If it THROWS the session reports it nowhere: `whenRegistered(gen)` is `'aborted'`, `state` stays `'starting-subscriptions'`, the peer stays, `start()` resolves the same generation, and `onConnectError` is NOT called. |
 | `onDisconnected({ sessionGen, reason, urgent, report })` | no | The node's transport has CONFIRMED its stop. `report` is the `leave()` or `closeUrgent()` report. |
 | `onCloseError({ sessionGen, reason, urgent, report, attempts })` | no | The transport did not confirm its stop. `onDisconnected` has not fired and no replacement is dialled until a later attempt closes it. |
-| `onConnectError(err, { reason })` | no | A reconnect the SESSION began threw. `start()` and `resume()` reject to their caller instead. |
+| `onConnectError(err, { reason })` | no | The `connect` of a reconnect the SESSION began threw. `start()` and `resume()` reject to their caller instead. Never called for a failure inside `onStartSubscriptions`. |
 | `seatedCheck(peer, topic, { signal, sessionGen })` | no | Default: `peer.isSeated(topic)`. |
 | `monitor` | no | An `EnvironmentMonitor`. The session takes over its `onLoss` and `onReady`. Without one, the session acts only on `start`, `suspend`, `resume`, `close`. |
 
@@ -1399,6 +1525,17 @@ Behaviour to rely on:
 2. In `onStopSubscriptions`, synchronously, drop the old peer and every
    subscription handle.
 3. In `onStartSubscriptions`, subscribe again. The session keeps no list.
+   Use the ONE pattern in Grounding Program 2: take `{ peer: p, sessionGen,
+   signal }`; make the row callback do nothing once `signal.aborted`;
+   `await p.sub(...)`; assign the app's send-ready peer only AFTER the await
+   and only `if (!signal.aborted)`. Before the await the peer has no
+   subscription. After it, without the check, the peer may be RETIRED.
+   A subscribe that throws is silent (table above). Catch inside the
+   callback; if `signal.aborted` return; otherwise report, rethrow, then
+   `await session.suspend('subscribe-failed')`, wait on the app's own capped
+   backoff, check `session.gen` is unchanged, and `session.resume()`. A
+   callback that catches and returns normally makes `whenRegistered` resolve
+   `'registered'` with nothing subscribed.
 4. Dedupe by `msgId`: `since: 'all'` on the new node delivers history again.
 5. Pass `hiddenGraceMs(window)` to `attachBrowser`.
 6. Do not give the monitor `onLoss` or `onReady`.
@@ -1410,7 +1547,11 @@ Behaviour to rely on:
 10. Keep the author key outside the session.
 11. For a zero-links watchdog read `transport.meshBoundCount()`, and rebuild
     through the session: `await session.suspend('watchdog', { urgent: true });
-    await session.resume();`.
+    await session.resume();`. The session watches the ENVIRONMENT, never the
+    links: this watchdog is the app's. Count links only while
+    `session.state === 'active'`. Clear the outage clock in every other state
+    and whenever `session.gen` changes. A null `session.peer` alone is not a
+    failure.
 12. Hold unsent messages until `whenSeated` reports the topic seated, then
     publish them again: the same body and author give the same `msgId`.
 

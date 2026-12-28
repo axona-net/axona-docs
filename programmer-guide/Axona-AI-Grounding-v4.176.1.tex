@@ -246,8 +246,9 @@ subscribers. There is no broker, no account and no database.
 \item
   \textbf{A publish returns no delivery acknowledgment.} \texttt{pub}
   resolves with the \texttt{msgId} once the message is handed to the
-  mesh. To confirm delivery, subscribe to the topic and watch for that
-  \texttt{msgId}.
+  mesh. Seeing that \texttt{msgId} come back through your own
+  subscription is a HEURISTIC: it shows this node saw its own publish
+  return. It does not show that any other reader received it.
 \item
   \textbf{One publish fits one wire frame.} The signed envelope may cost
   at most \texttt{WIRE\_BODY\_MAX} = 61,440 UTF-8 bytes inside a frame:
@@ -365,7 +366,9 @@ Per-module paths need the extension:
 
 \KeywordTok{const}\NormalTok{ msgId }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pub}\NormalTok{(topic}\OperatorTok{,} \FunctionTok{makeMessage}\NormalTok{(}\StringTok{\textquotesingle{}hello from node\textquotesingle{}}\NormalTok{)}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}
 \ControlFlowTok{for}\NormalTok{ (}\KeywordTok{let}\NormalTok{ i }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ i }\OperatorTok{\textless{}} \DecValTok{100} \OperatorTok{\&\&} \OperatorTok{!}\NormalTok{seen}\OperatorTok{.}\FunctionTok{has}\NormalTok{(msgId)}\OperatorTok{;}\NormalTok{ i}\OperatorTok{++}\NormalTok{) }\ControlFlowTok{await} \KeywordTok{new} \BuiltInTok{Promise}\NormalTok{((r) }\KeywordTok{=\textgreater{}} \PreprocessorTok{setTimeout}\NormalTok{(r}\OperatorTok{,} \DecValTok{100}\NormalTok{))}\OperatorTok{;}
-\BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(seen}\OperatorTok{.}\FunctionTok{has}\NormalTok{(msgId) }\OperatorTok{?} \StringTok{\textquotesingle{}delivered\textquotesingle{}} \OperatorTok{:} \StringTok{\textquotesingle{}not seen in 10 s\textquotesingle{}}\NormalTok{)}\OperatorTok{;}
+\CommentTok{// A heuristic. The echo shows THIS node saw its own publish come back. It does}
+\CommentTok{// not show that any other reader received it.}
+\BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(seen}\OperatorTok{.}\FunctionTok{has}\NormalTok{(msgId) }\OperatorTok{?} \StringTok{\textquotesingle{}echoed back to this node\textquotesingle{}} \OperatorTok{:} \StringTok{\textquotesingle{}no echo in 10 s\textquotesingle{}}\NormalTok{)}\OperatorTok{;}
 
 \ControlFlowTok{await} \FunctionTok{disconnect}\NormalTok{()}\OperatorTok{;}                                      \CommentTok{// leave, then stop}
 \BuiltInTok{process}\OperatorTok{.}\FunctionTok{exit}\NormalTok{(}\DecValTok{0}\NormalTok{)}\OperatorTok{;}
@@ -388,7 +391,8 @@ A module loaded by a page served over HTTPS or localhost.
 \KeywordTok{const}\NormalTok{ topic    }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{region}\OperatorTok{:} \FunctionTok{regionNameForLatLng}\NormalTok{(location}\OperatorTok{.}\AttributeTok{lat}\OperatorTok{,}\NormalTok{ location}\OperatorTok{.}\AttributeTok{lng}\NormalTok{)}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}hello{-}world\textquotesingle{}}\NormalTok{ \}}\OperatorTok{;}
 \KeywordTok{const}\NormalTok{ author   }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{createAuthorIdentity}\NormalTok{(\{ }\DataTypeTok{persistAs}\OperatorTok{:} \StringTok{\textquotesingle{}myapp:author\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}  \CommentTok{// ONE author for every node}
 
-\KeywordTok{let}\NormalTok{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}                 \CommentTok{// the current node, or null while off the mesh}
+\KeywordTok{let}\NormalTok{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}                 \CommentTok{// the SEND{-}READY node: subscribed, of the current generation. null otherwise}
+\KeywordTok{let}\NormalTok{ retryMs }\OperatorTok{=} \DecValTok{2\_000}\OperatorTok{;}             \CommentTok{// wait before retrying a failed subscribe: the app\textquotesingle{}s choice, not a kernel constant}
 \KeywordTok{const}\NormalTok{ seen }\OperatorTok{=} \KeywordTok{new} \BuiltInTok{Set}\NormalTok{()}\OperatorTok{;}          \CommentTok{// msgIds already shown: every new node replays history}
 
 \KeywordTok{const}\NormalTok{ onRow }\OperatorTok{=}\NormalTok{ (row) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
@@ -402,17 +406,37 @@ A module loaded by a page served over HTTPS or localhost.
 \NormalTok{  monitor}\OperatorTok{,}
   \CommentTok{// Mint a NEW node. Pass the signal. Return the PEER, not connect()\textquotesingle{}s result.}
   \DataTypeTok{connect}\OperatorTok{:} \KeywordTok{async}\NormalTok{ (\{ signal \}) }\KeywordTok{=\textgreater{}}\NormalTok{ (}\ControlFlowTok{await} \FunctionTok{connect}\NormalTok{(\{ }\DataTypeTok{bridge}\OperatorTok{:}\NormalTok{ BRIDGE}\OperatorTok{,}\NormalTok{ location}\OperatorTok{,} \DataTypeTok{author}\OperatorTok{:} \KeywordTok{false}\OperatorTok{,}\NormalTok{ signal \}))}\OperatorTok{.}\AttributeTok{peer}\OperatorTok{,}
-  \CommentTok{// Synchronous. Drop every reference to the old node.}
+  \CommentTok{// Synchronous. The generation\textquotesingle{}s signal has already aborted. Drop every reference to the old node.}
   \DataTypeTok{onStopSubscriptions}\OperatorTok{:}\NormalTok{ (\{ reason \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;} \BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(}\StringTok{\textquotesingle{}off the mesh:\textquotesingle{}}\OperatorTok{,}\NormalTok{ reason)}\OperatorTok{;}\NormalTok{ \}}\OperatorTok{,}
   \CommentTok{// The session re{-}subscribes NOTHING. Do it here, for every new node.}
-  \DataTypeTok{onStartSubscriptions}\OperatorTok{:} \KeywordTok{async}\NormalTok{ (\{ }\DataTypeTok{peer}\OperatorTok{:}\NormalTok{ p \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
-    \ControlFlowTok{await}\NormalTok{ p}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ onRow}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
-\NormalTok{    peer }\OperatorTok{=}\NormalTok{ p}\OperatorTok{;}
+  \DataTypeTok{onStartSubscriptions}\OperatorTok{:} \KeywordTok{async}\NormalTok{ (\{ }\DataTypeTok{peer}\OperatorTok{:}\NormalTok{ p}\OperatorTok{,}\NormalTok{ sessionGen}\OperatorTok{,}\NormalTok{ signal \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+    \ControlFlowTok{try}\NormalTok{ \{}
+      \ControlFlowTok{await}\NormalTok{ p}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ (row) }\KeywordTok{=\textgreater{}}\NormalTok{ \{ }\ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{signal}\OperatorTok{.}\AttributeTok{aborted}\NormalTok{) }\FunctionTok{onRow}\NormalTok{(row)}\OperatorTok{;}\NormalTok{ \}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+\NormalTok{    \} }\ControlFlowTok{catch}\NormalTok{ (err) \{}
+      \ControlFlowTok{if}\NormalTok{ (signal}\OperatorTok{.}\AttributeTok{aborted}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}                 \CommentTok{// the generation ended first: nothing failed}
+      \BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(}\StringTok{\textquotesingle{}subscribe failed:\textquotesingle{}}\OperatorTok{,}\NormalTok{ err}\OperatorTok{.}\AttributeTok{code} \OperatorTok{??}\NormalTok{ err}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{;}
+      \FunctionTok{retrySubscribe}\NormalTok{(sessionGen)}\OperatorTok{;}                 \CommentTok{// the session reports this NOWHERE and does not retry}
+      \ControlFlowTok{throw}\NormalTok{ err}\OperatorTok{;}                                  \CommentTok{// so whenRegistered(gen) resolves \textquotesingle{}aborted\textquotesingle{}, not \textquotesingle{}registered\textquotesingle{}}
+\NormalTok{    \}}
+    \ControlFlowTok{if}\NormalTok{ (signal}\OperatorTok{.}\AttributeTok{aborted}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}                   \CommentTok{// ended while the subscribe was pending: p is RETIRED}
+\NormalTok{    peer }\OperatorTok{=}\NormalTok{ p}\OperatorTok{;}                                     \CommentTok{// only now may send() use it}
+\NormalTok{    retryMs }\OperatorTok{=} \DecValTok{2\_000}\OperatorTok{;}
 \NormalTok{  \}}\OperatorTok{,}
   \DataTypeTok{onConnectError}\OperatorTok{:}\NormalTok{ (err) }\KeywordTok{=\textgreater{}} \BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(}\StringTok{\textquotesingle{}reconnect failed:\textquotesingle{}}\OperatorTok{,}\NormalTok{ err}\OperatorTok{.}\AttributeTok{code} \OperatorTok{??}\NormalTok{ err}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{,}
   \DataTypeTok{onCloseError}\OperatorTok{:}\NormalTok{   (\{ report \}) }\KeywordTok{=\textgreater{}} \BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(}\StringTok{\textquotesingle{}old node did not close:\textquotesingle{}}\OperatorTok{,}\NormalTok{ report}\OperatorTok{.}\AttributeTok{closeError}\NormalTok{)}\OperatorTok{,}
 \NormalTok{\})}\OperatorTok{;}
 \FunctionTok{attachBrowser}\NormalTok{(monitor}\OperatorTok{,} \BuiltInTok{window}\OperatorTok{,} \BuiltInTok{document}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{hiddenGraceMs}\OperatorTok{:} \FunctionTok{hiddenGraceMs}\NormalTok{(}\BuiltInTok{window}\NormalTok{) \})}\OperatorTok{;}
+
+\CommentTok{// The subscribe threw on a live node. End that node, wait, ask for a new one.}
+\KeywordTok{async} \KeywordTok{function} \FunctionTok{retrySubscribe}\NormalTok{(gen) \{}
+  \ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{suspend}\NormalTok{(}\StringTok{\textquotesingle{}subscribe{-}failed\textquotesingle{}}\NormalTok{)}\OperatorTok{;}      \CommentTok{// onStopSubscriptions, then an orderly leave}
+  \KeywordTok{const}\NormalTok{ wait }\OperatorTok{=}\NormalTok{ retryMs}\OperatorTok{;}
+\NormalTok{  retryMs }\OperatorTok{=} \BuiltInTok{Math}\OperatorTok{.}\FunctionTok{min}\NormalTok{(retryMs }\OperatorTok{*} \DecValTok{2}\OperatorTok{,} \DecValTok{30\_000}\NormalTok{)}\OperatorTok{;}
+  \ControlFlowTok{await} \KeywordTok{new} \BuiltInTok{Promise}\NormalTok{((r) }\KeywordTok{=\textgreater{}} \PreprocessorTok{setTimeout}\NormalTok{(r}\OperatorTok{,}\NormalTok{ wait))}\OperatorTok{;}
+  \ControlFlowTok{if}\NormalTok{ (session}\OperatorTok{.}\AttributeTok{gen} \OperatorTok{!==}\NormalTok{ gen }\OperatorTok{||}\NormalTok{ session}\OperatorTok{.}\AttributeTok{state} \OperatorTok{===} \StringTok{\textquotesingle{}closed\textquotesingle{}}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}   \CommentTok{// something else moved the session on}
+  \ControlFlowTok{try}\NormalTok{ \{ }\ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{resume}\NormalTok{()}\OperatorTok{;}\NormalTok{ \}                 }\CommentTok{// clears the suspension, starts a NEW generation}
+  \ControlFlowTok{catch}\NormalTok{ (err) \{ }\BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(}\StringTok{\textquotesingle{}connect failed:\textquotesingle{}}\OperatorTok{,}\NormalTok{ err}\OperatorTok{.}\AttributeTok{code} \OperatorTok{??}\NormalTok{ err}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{;}\NormalTok{ \}}
+\NormalTok{\}}
 
 \ImportTok{export} \KeywordTok{async} \KeywordTok{function} \FunctionTok{send}\NormalTok{(text) \{}
   \ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{peer) }\ControlFlowTok{throw} \KeywordTok{new} \BuiltInTok{Error}\NormalTok{(}\StringTok{\textquotesingle{}off the mesh\textquotesingle{}}\NormalTok{)}\OperatorTok{;}
@@ -448,6 +472,42 @@ The session ends nodes and starts new ones. Everything else is yours:
   keeps no list of subscriptions and replays none. \texttt{start()}
   resolves with the generation number before this callback has finished:
   \texttt{await\ session.whenRegistered(gen)} says when it has.
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \textbf{Expose the peer AFTER the subscribe, and only if
+    \texttt{!signal.aborted}.} The \texttt{signal} passed to this
+    callback aborts when the session ends the generation, before
+    \texttt{onStopSubscriptions} runs. A generation can end while
+    \texttt{await\ p.sub()} is pending. Assigning the peer after the
+    await without the check hands the app a RETIRED peer. Assigning it
+    before the await exposes a peer with no subscription.
+  \item
+    \textbf{Drop rows once \texttt{signal.aborted}.} Wrap the row
+    callback.
+  \item
+    \textbf{A subscribe that throws is SILENT.}
+    \texttt{whenRegistered(gen)} resolves
+    \texttt{\textquotesingle{}aborted\textquotesingle{}},
+    \texttt{session.state} stays
+    \texttt{\textquotesingle{}starting-subscriptions\textquotesingle{}},
+    the session keeps the peer, and \texttt{session.start()} resolves
+    the same generation. \texttt{onConnectError} is NOT called: it
+    reports only a \texttt{connect} the session began. Catch inside the
+    callback. If \texttt{signal.aborted}, return: the generation ended
+    first. Otherwise report it, rethrow, and retry as
+    \texttt{retrySubscribe} does:
+    \texttt{await\ session.suspend(reason)} ends the generation and
+    holds the session off, \texttt{session.resume()} clears that and
+    starts a new one. A callback that catches and returns normally makes
+    \texttt{whenRegistered} resolve
+    \texttt{\textquotesingle{}registered\textquotesingle{}} with no
+    subscription. The 2 s to 30 s wait is the app's choice. The session
+    adds its own 2 s to 30 s wait when the last generation started under
+    30 s ago. An app that also suspends for its own reasons checks its
+    own flag before \texttt{resume()}.
+  \end{itemize}
 \item
   \textbf{Dedupe by \texttt{msgId} across nodes.}
   \texttt{since:\ \textquotesingle{}all\textquotesingle{}} on a new node
@@ -670,6 +730,62 @@ or \texttt{null}. \texttt{null} means a holder had nothing OR nobody
 answered. Use \texttt{pullOutcome} when silence must not read as
 absence.
 
+\subsubsection{\texorpdfstring{Who wrote this message? ---
+\texttt{confirmAuthor}}{Who wrote this message? --- confirmAuthor}}\label{who-wrote-this-message-confirmauthor}
+
+A root verifies a publish when it takes it. A subscriber's kernel does
+NOT verify a delivered row: \texttt{row.signerPubkey} on an ordinary row
+is a claim. To name an author, run this, and copy it whole:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ \{ verifyEnvelope}\OperatorTok{,}\NormalTok{ deriveTopicId \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol\textquotesingle{}}\OperatorTok{;}
+
+\CommentTok{// Resolves the VERIFIED envelope when \textasciigrave{}trustedAuthorId\textasciigrave{} signed \textasciigrave{}msgId\textasciigrave{} on \textasciigrave{}topic\textasciigrave{}.}
+\CommentTok{// Resolves null otherwise: authorship is unconfirmed.}
+\CommentTok{// \textasciigrave{}topic\textasciigrave{} is the full descriptor, region included. \textasciigrave{}trustedAuthorId\textasciigrave{} is a key the app already trusts.}
+\KeywordTok{async} \KeywordTok{function} \FunctionTok{confirmAuthor}\NormalTok{(peer}\OperatorTok{,}\NormalTok{ topic}\OperatorTok{,}\NormalTok{ msgId}\OperatorTok{,}\NormalTok{ trustedAuthorId) \{}
+  \ControlFlowTok{try}\NormalTok{ \{}
+    \KeywordTok{const}\NormalTok{ stored }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pull}\NormalTok{(msgId}\OperatorTok{,}\NormalTok{ \{ topic \})}\OperatorTok{;}           \CommentTok{// the stored copy, never a delivered row}
+    \ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{stored }\OperatorTok{||}\NormalTok{ stored}\OperatorTok{.}\AttributeTok{msgId} \OperatorTok{!==}\NormalTok{ msgId) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}         \CommentTok{// gone, or another message: the kernel does not compare}
+    \KeywordTok{const}\NormalTok{ res }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{verifyEnvelope}\NormalTok{(stored)}\OperatorTok{;}
+    \ControlFlowTok{if}\NormalTok{ (res}\OperatorTok{.}\AttributeTok{ok} \OperatorTok{!==} \KeywordTok{true} \OperatorTok{||}\NormalTok{ res}\OperatorTok{.}\AttributeTok{signed} \OperatorTok{!==} \KeywordTok{true}\NormalTok{) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}    \CommentTok{// an unsigned envelope is \{ ok: true, signed: false \}}
+    \ControlFlowTok{if}\NormalTok{ (}\ControlFlowTok{await} \FunctionTok{deriveTopicId}\NormalTok{(stored}\OperatorTok{.}\AttributeTok{topic}\NormalTok{) }\OperatorTok{!==} \ControlFlowTok{await} \FunctionTok{deriveTopicId}\NormalTok{(topic)) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}   \CommentTok{// signed for another topic}
+    \ControlFlowTok{if}\NormalTok{ (stored}\OperatorTok{.}\AttributeTok{signerPubkey} \OperatorTok{!==}\NormalTok{ trustedAuthorId) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}   \CommentTok{// a valid signature by somebody else}
+    \ControlFlowTok{return}\NormalTok{ stored}\OperatorTok{;}                                              \CommentTok{// use stored.message, not the row\textquotesingle{}s}
+\NormalTok{  \} }\ControlFlowTok{catch}\NormalTok{ \{ }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}\NormalTok{ \}}
+\NormalTok{\}}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Verify a PULLED copy, never a delivered row. Delivery replaced the
+  row's \texttt{ts} and \texttt{seq}, and the signature covers the
+  publisher's.
+\item
+  Require \texttt{ok\ ===\ true} AND \texttt{signed\ ===\ true}. An
+  unsigned envelope verifies
+  \texttt{\{\ ok:\ true,\ signed:\ false\ \}}.
+\item
+  Require the pulled copy's \texttt{msgId} to equal the one asked for.
+  The kernel does not compare a pull reply with the id requested.
+\item
+  Require the pulled copy's topic to derive to the expected topic id.
+\item
+  Compare \texttt{signerPubkey} with a key the app ALREADY trusts. A
+  valid signature says a key signed the message. It does not say whose
+  key it is.
+\item
+  Use the verified copy's \texttt{message}, not the row's.
+\item
+  If any step fails, or the message cannot be pulled (killed, expired
+  after 24 h, evicted from a full cache, nobody answered), authorship is
+  UNCONFIRMED. Show the message as such, or not at all.
+\end{enumerate}
+
 \subsection{Messages other apps can read ---
 std/message}\label{messages-other-apps-can-read-stdmessage}
 
@@ -889,11 +1005,23 @@ chosen by address. Relays run \texttt{peer.host()}. \\
 \texttt{msgId}. \\
 \texttt{await\ verifyEnvelope(row)} on a delivered row & It returns
 \texttt{bad\_signature} for a signed row: delivery replaced \texttt{ts}
-and \texttt{seq}. Verify
-\texttt{await\ peer.pull(row.msgId,\ \{\ topic\ \})}, and require
-\texttt{.ok}, \texttt{.signed} and the same \texttt{msgId}. \\
-\texttt{if\ (!(await\ verifyEnvelope(env)))} & The result is an object.
-Test \texttt{.ok}. \\
+and \texttt{seq}. Use \texttt{confirmAuthor} (above): it verifies a
+PULLED copy. \\
+\texttt{if\ (!(await\ verifyEnvelope(env)))}, or testing \texttt{.ok}
+alone & The result is an object, and an unsigned envelope verifies
+\texttt{\{\ ok:\ true,\ signed:\ false\ \}}. Require
+\texttt{.ok\ ===\ true} AND \texttt{.signed\ ===\ true}. \\
+Naming an author from \texttt{row.signerPubkey} on a delivered row & A
+subscriber's kernel does not check a delivered row's signature. Treat
+authorship as unconfirmed until \texttt{confirmAuthor} returns the
+envelope. \\
+\texttt{peer\ =\ p} before \texttt{await\ p.sub(...)}, or after it with
+no \texttt{signal.aborted} check & Program 2: assign after the await,
+only \texttt{if\ (!signal.aborted)}. \\
+Expecting \texttt{onConnectError} when a subscribe throws & It is not
+called. Catch inside \texttt{onStartSubscriptions} (Program 2). \\
+``Delivered'' shown because your own \texttt{msgId} came back & That is
+this node's own echo. Label it so. \\
 A watchdog on \texttt{peer.peers().length} &
 \texttt{transport.meshBoundCount()} inside a managed session \\
 Saving \texttt{peer.nodeId} or a node identity for the next run & A node

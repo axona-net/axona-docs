@@ -412,8 +412,11 @@ are NOT `connect()` options. Earlier editions of this reference listed them.
 
 `status.peers` is the routing table's size. `status.initialBridgeOnly` is a
 reading taken once, at connect time. It never updates. Do not use it to watch
-the mesh at runtime; read `transport.meshBoundCount()` or use a managed session
-(§S4).
+the mesh at runtime; read `transport.meshBoundCount()`. A managed session
+(§S4) does NOT do this for you. It reacts to the ENVIRONMENT: a hidden or
+frozen page, an offline network, a sleep, runtime stress. It does not watch
+whether the mesh links are alive. A visible, online page whose links have all
+closed is the application's to notice.
 
 **One deadline.** `ready.timeoutMs` (default 10,000 ms) is one deadline for two
 waits: the routing table warming up, and the first live WebRTC channel. If the
@@ -492,11 +495,20 @@ every peer, stop the pub/sub machinery, flush persistence, stop the transport.
 | `drain` | `boolean` | `true` | Wait for pending publishes and kills. The wait ends early when nothing is pending, or when nothing has confirmed for 1,500 ms. |
 | `notify` | `boolean` | `true` | Send `peer-leaving` to every peer, bounded by the smaller of `timeoutMs` and 2,000 ms. |
 | `timeoutMs` | `number` | `5000` | Bound on the drain. Also the floor of the handoff's bound. |
-| `hardDeadlineMs` | `number` | none | ONE deadline for all the wire work. When it passes, nothing more is sent. |
+| `hardDeadlineMs` | `number` | none | ONE budget shared by the waits on the wire: the drain, the handoff and the announcement. NOT a promise that nothing is sent after it; see below. |
 
 Without `hardDeadlineMs` the handoff is bounded by the larger of `timeoutMs`
 and `2,000 ms + 100 ms per role`, the second capped at 60,000 ms. With it, every step
 draws on what is left of the one deadline.
+
+What the code does once the budget is spent: the drain is skipped, a handoff
+not yet begun is not begun and reports `'partial-timeout'`, a handoff cut off
+is told to end and starts no further lookup, send or wait, and the
+announcement is skipped. The step-down from child roles is NOT gated on the
+budget. It runs once, synchronously, after the handoff. For each topic this
+node relays to readers as a child, with a reachable parent, it sends a REHOME
+to each reader and an UNSUB to the parent. Those frames can go out after the
+deadline has passed. `report.steppedDown` counts them.
 
 `hardDeadlineMs` does NOT bound the local teardown that follows: the
 persistence flush and the transport's own stop. `leave()` resolves when the
@@ -1078,6 +1090,11 @@ lands inside the 1,500 ms default window, `metrics()` returns `stale: true`.
 Call again, pass a wider `timeoutMs` (25,000 ms spans one cycle), or subscribe
 to the metric topic yourself.
 
+A result may come from cache. `metrics()` reads the metric topic with
+`since: 'all'`, so a snapshot published before the call is counted and `stale`
+is `false`. Check `ts`: it is the root's clock when it took the newest snapshot
+in the result.
+
 Two notes in the source disagree about a cold topic. The comment above
 `metrics()` says the first snapshot arrives about 2 to 20 s after demand; the
 handler that receives the demand publishes immediately and its comment dates
@@ -1534,11 +1551,13 @@ The signature covers `canonical({ d: ENVELOPE_DOMAIN, seq, ts, topic, message })
 ### `verifyEnvelope(envelope)` → `Promise<{ ok, reason?, signed }>`
 
 Check the signature and recompute the `msgId`. It returns an object. Test
-`.ok`; the object itself is always truthy.
+`.ok`; the object itself is always truthy. `.ok` alone does NOT say the
+envelope is signed: test `.signed` too.
 
 ```js
 const res = await verifyEnvelope(env);
 if (!res.ok) console.warn('invalid', env.msgId, res.reason);
+else if (!res.signed) console.warn('well formed, and signed by nobody', env.msgId);
 // a valid unsigned envelope: { ok: true, signed: false }
 ```
 
@@ -1552,12 +1571,51 @@ if (!res.ok) console.warn('invalid', env.msgId, res.reason);
 > the kernel replaces `ts` with the root's stamp and `seq` with the root's
 > counter (§1). Evaluated at 4.176.1, an envelope with either field changed
 > returns `{ ok: false, reason: 'bad_signature' }`. To check a delivered
-> message, pull it by `msgId` and verify the pulled copy:
->
-> ```js
-> const stored = await peer.pull(env.msgId, { topic: sub.topicId });
-> const ok = stored && (await verifyEnvelope(stored)).ok;
-> ```
+> message, pull it by `msgId` and verify the pulled copy, as below.
+
+#### Confirming who wrote a message
+
+A root verifies a publish when it takes it. The subscriber's kernel does NOT
+verify the body of an ordinary delivered row, so `env.signerPubkey` in a `sub`
+handler is a claim. An application that names an author, or acts on who wrote
+something, confirms it first:
+
+```js
+import { verifyEnvelope, deriveTopicId } from '@axona/protocol';
+
+// Resolves the VERIFIED envelope when `trustedAuthorId` signed `msgId` on `topic`.
+// Resolves null otherwise: authorship is unconfirmed.
+// `topic` is the full descriptor, region included. `trustedAuthorId` is a key the app already trusts.
+async function confirmAuthor(peer, topic, msgId, trustedAuthorId) {
+  try {
+    const stored = await peer.pull(msgId, { topic });           // the stored copy, never a delivered row
+    if (!stored || stored.msgId !== msgId) return null;         // gone, or another message: the kernel does not compare
+    const res = await verifyEnvelope(stored);
+    if (res.ok !== true || res.signed !== true) return null;    // an unsigned envelope is { ok: true, signed: false }
+    if (await deriveTopicId(stored.topic) !== await deriveTopicId(topic)) return null;   // signed for another topic
+    if (stored.signerPubkey !== trustedAuthorId) return null;   // a valid signature by somebody else
+    return stored;                                              // use stored.message, not the row's
+  } catch { return null; }
+}
+```
+
+1. Verify a PULLED copy, never a delivered row. Delivery replaced the row's
+   `ts` and `seq`, and the signature covers the publisher's.
+2. Require `ok === true` AND `signed === true`. An unsigned envelope verifies
+   `{ ok: true, signed: false }`.
+3. Require the pulled copy's `msgId` to equal the one asked for. The kernel
+   does not compare a pull reply with the id requested.
+4. Require the pulled copy's topic to derive to the expected topic id.
+5. Compare `signerPubkey` with a key the app ALREADY trusts. A valid
+   signature says a key signed the message. It does not say whose key it is.
+6. Use the verified copy's `message`, not the row's.
+7. If any step fails, or the message cannot be pulled (killed, expired after
+   24 h, evicted from a full cache, nobody answered), authorship is
+   UNCONFIRMED. Show the message as such, or not at all.
+
+The helper swallows what `pull` and `verifyEnvelope` throw and answers `null`.
+An application that wants to tell "gone" from "nobody answered" uses
+`peer.pullOutcome()` in its place and keeps the other checks.
 
 ### `computeMsgId({ publisher?, message })` → `Promise<string>`
 
@@ -2133,7 +2191,11 @@ does not mint the node either. The application's `connect` callback does.
    `result.peer`. The session compares node ids; it does not create them.
 2. **Subscribe in `onStartSubscriptions`.** Every generation starts with no
    subscriptions. Call `peer.sub()` for each topic, with a `since` taken from
-   the application's own record of what it last saw.
+   the application's own record of what it last saw. Treat the peer as
+   send-ready only AFTER the subscribes resolve, and only if the callback's
+   `signal` has not aborted: the generation can end while a subscribe is
+   pending, and the peer is then retired. Drop rows once the signal has
+   aborted.
 3. **Stop using the old peer in `onStopSubscriptions`.** Synchronously. Drop
    the handles. The peer they belong to is closing.
 4. **Pass the grace.** `attachBrowser(…, { hiddenGraceMs: hiddenGraceMs(window) })`
@@ -2146,6 +2208,15 @@ does not mint the node either. The application's `connect` callback does.
    checkpoint.
 7. **Retry a failed reconnect.** The session does not retry by itself. The
    application, or the monitor's next ready, does.
+8. **Catch a subscribe that fails.** When `onStartSubscriptions` throws, the
+   session reports it nowhere. `whenRegistered(gen)` resolves `'aborted'`,
+   `state` stays `'starting-subscriptions'`, `session.peer` stays, and
+   `start()` resolves the same generation. `onConnectError` is NOT called: it
+   reports only a `connect` the session itself began. Catch inside the
+   callback. If `signal.aborted`, return. Otherwise report, rethrow, and
+   retry through `suspend()` and `resume()` as the sample does. A callback
+   that catches and returns normally resolves `whenRegistered` as
+   `'registered'`.
 
 ```js
 import { connect } from '@axona/protocol';
@@ -2153,7 +2224,8 @@ import { EnvironmentMonitor, attachBrowser, hiddenGraceMs, createManagedSession 
 
 const topic   = { region: 'eagle', name: 'lobby' };
 let   lastTs  = undefined;                       // the application's own checkpoint
-let   current = null;
+let   current = null;                            // the SEND-READY peer: subscribed, of the current generation
+let   retryMs = 2_000;                           // wait before retrying a failed subscribe: the application's choice
 
 const monitor = new EnvironmentMonitor();
 attachBrowser(monitor, window, document, { hiddenGraceMs: hiddenGraceMs(window) });
@@ -2162,20 +2234,46 @@ const session = createManagedSession({
   monitor,
   connect: async ({ signal }) =>
     (await connect({ bridge: 'wss://testnet.axona.net', location: { lat: 38, lng: -77 }, signal })).peer,
-  onStopSubscriptions: () => { current = null; },
-  onStartSubscriptions: async ({ peer }) => {
+  onStopSubscriptions: () => { current = null; },          // synchronous; the signal has already aborted
+  onStartSubscriptions: async ({ peer, sessionGen, signal }) => {
+    try {
+      await peer.sub(topic, (env) => {
+        if (signal.aborted || env.terminated || env.deleted) return;
+        lastTs = env.ts;
+        render(env.message);
+      }, { since: lastTs ?? 'latest' });
+    } catch (err) {
+      if (signal.aborted) return;                // the generation ended first: nothing failed
+      console.warn('subscribe failed', err.code ?? err.message);
+      retrySubscribe(sessionGen);                // the session reports this nowhere and does not retry
+      throw err;                                 // whenRegistered(gen) resolves 'aborted'
+    }
+    if (signal.aborted) return;                  // ended while the subscribe was pending: this peer is retired
     current = peer;
-    await peer.sub(topic, (env) => {
-      if (env.terminated || env.deleted) return;
-      lastTs = env.ts;
-      render(env.message);
-    }, { since: lastTs ?? 'latest' });
+    retryMs = 2_000;
   },
   onConnectError: (err) => console.warn('reconnect failed', err.code ?? err.message),
 });
 
+// The subscribe threw on a live node. End that node, wait, ask for a new one.
+async function retrySubscribe(gen) {
+  await session.suspend('subscribe-failed');     // onStopSubscriptions, then an orderly leave
+  const wait = retryMs;
+  retryMs = Math.min(retryMs * 2, 30_000);
+  await new Promise((r) => setTimeout(r, wait));
+  if (session.gen !== gen || session.state === 'closed') return;   // something else moved the session on
+  try { await session.resume(); }                // clears the suspension, starts a NEW generation
+  catch (err) { console.warn('connect failed', err.code ?? err.message); }
+}
+
 const gen = await session.start();               // a generation number, or null
 ```
+
+`suspend()` followed by `resume()` cannot deadlock from here. The session does
+not await `onStartSubscriptions` before `start()` resolves, and `suspend()`
+waits only for the old peer to close. The wait between the two is the
+application's choice. The session adds its own, from `flapWindowMs`, when the
+last generation started inside that window.
 
 The kernel's `connect()` marks every error with `closed`, and with `cleanup`
 when the transport did not stop (§3.1). The session reads both. A custom
@@ -2189,7 +2287,7 @@ until `close()`.
 | Member | Meaning |
 |---|---|
 | `session.start()` | start a generation. Resolves its number, or `null` when none started: the session may not serve now, an old transport will not close, or the connect was cancelled. **Rejects** with the connect's error when the connect failed. Idempotent while a generation is live. |
-| `session.suspend(reason?, { urgent?, hardDeadlineMs? })` | end the generation and stay down until `resume()` |
+| `session.suspend(reason?, { urgent?, hardDeadlineMs? })` | end the generation and stay down until `resume()`. Resolves when the old peer's close has been attempted and reported. `reason` defaults to `'manual'`; `urgent: false` is an orderly leave |
 | `session.resume()` | clear the suspension and start a generation; resolves and rejects as `start()` |
 | `session.close()` | end for good. Afterwards `state` is `'closed'`, or `'close-failed'` if a transport never confirmed its stop. |
 | `session.peer` | the live peer, or `null` |

@@ -990,7 +990,8 @@ subscribe again.
 \ImportTok{import}\NormalTok{ \{ connect \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol\textquotesingle{}}\OperatorTok{;}
 \ImportTok{import}\NormalTok{ \{ createManagedSession}\OperatorTok{,}\NormalTok{ EnvironmentMonitor}\OperatorTok{,}\NormalTok{ attachBrowser}\OperatorTok{,}\NormalTok{ hiddenGraceMs \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol/std\textquotesingle{}}\OperatorTok{;}
 
-\KeywordTok{let}\NormalTok{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}
+\KeywordTok{let}\NormalTok{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}                 \CommentTok{// the SEND{-}READY peer: subscribed, of the current generation. null otherwise}
+\KeywordTok{let}\NormalTok{ retryMs }\OperatorTok{=} \DecValTok{2\_000}\OperatorTok{;}             \CommentTok{// wait before retrying a failed subscribe: your choice, not a kernel constant}
 \KeywordTok{const}\NormalTok{ monitor }\OperatorTok{=} \KeywordTok{new} \FunctionTok{EnvironmentMonitor}\NormalTok{()}\OperatorTok{;}
 
 \KeywordTok{const}\NormalTok{ session }\OperatorTok{=} \FunctionTok{createManagedSession}\NormalTok{(\{}
@@ -999,15 +1000,35 @@ subscribe again.
     \KeywordTok{const}\NormalTok{ \{ peer \} }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{connect}\NormalTok{(\{ }\DataTypeTok{bridge}\OperatorTok{:}\NormalTok{ BRIDGE}\OperatorTok{,} \DataTypeTok{location}\OperatorTok{:}\NormalTok{ HERE}\OperatorTok{,} \DataTypeTok{author}\OperatorTok{:} \KeywordTok{false}\OperatorTok{,}\NormalTok{ signal \})}\OperatorTok{;}
     \ControlFlowTok{return}\NormalTok{ peer}\OperatorTok{;}                                    \CommentTok{// a NEW node every time}
 \NormalTok{  \}}\OperatorTok{,}
-  \DataTypeTok{onStopSubscriptions}\OperatorTok{:}\NormalTok{  (\{ reason}\OperatorTok{,}\NormalTok{ urgent \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}\NormalTok{ \}}\OperatorTok{,}             \CommentTok{// synchronous}
+  \DataTypeTok{onStopSubscriptions}\OperatorTok{:}\NormalTok{  (\{ reason}\OperatorTok{,}\NormalTok{ urgent \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}\NormalTok{ \}}\OperatorTok{,}             \CommentTok{// synchronous; the signal has aborted}
   \DataTypeTok{onStartSubscriptions}\OperatorTok{:} \KeywordTok{async}\NormalTok{ (\{ }\DataTypeTok{peer}\OperatorTok{:}\NormalTok{ p}\OperatorTok{,}\NormalTok{ nodeId}\OperatorTok{,}\NormalTok{ sessionGen}\OperatorTok{,}\NormalTok{ signal \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
-\NormalTok{    peer }\OperatorTok{=}\NormalTok{ p}\OperatorTok{;}
-    \ControlFlowTok{await}\NormalTok{ p}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(TOPIC}\OperatorTok{,}\NormalTok{ onEnvelope}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}                         \CommentTok{// subscribe AGAIN, every generation}
+    \ControlFlowTok{try}\NormalTok{ \{                                                                     }\CommentTok{// subscribe AGAIN, every generation}
+      \ControlFlowTok{await}\NormalTok{ p}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(TOPIC}\OperatorTok{,}\NormalTok{ (env) }\KeywordTok{=\textgreater{}}\NormalTok{ \{ }\ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{signal}\OperatorTok{.}\AttributeTok{aborted}\NormalTok{) }\FunctionTok{onEnvelope}\NormalTok{(env)}\OperatorTok{;}\NormalTok{ \}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+\NormalTok{    \} }\ControlFlowTok{catch}\NormalTok{ (err) \{}
+      \ControlFlowTok{if}\NormalTok{ (signal}\OperatorTok{.}\AttributeTok{aborted}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}                   \CommentTok{// the generation ended first: nothing failed}
+      \FunctionTok{showOffline}\NormalTok{(err)}\OperatorTok{;}
+      \FunctionTok{retrySubscribe}\NormalTok{(sessionGen)}\OperatorTok{;}                   \CommentTok{// the session reports this nowhere and does not retry}
+      \ControlFlowTok{throw}\NormalTok{ err}\OperatorTok{;}                                    \CommentTok{// whenRegistered(gen) resolves \textquotesingle{}aborted\textquotesingle{}}
+\NormalTok{    \}}
+    \ControlFlowTok{if}\NormalTok{ (signal}\OperatorTok{.}\AttributeTok{aborted}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}                     \CommentTok{// ended while the subscribe was pending: p is retired}
+\NormalTok{    peer }\OperatorTok{=}\NormalTok{ p}\OperatorTok{;}                                       \CommentTok{// only now may the app send on it}
+\NormalTok{    retryMs }\OperatorTok{=} \DecValTok{2\_000}\OperatorTok{;}
 \NormalTok{  \}}\OperatorTok{,}
   \DataTypeTok{onDisconnected}\OperatorTok{:}\NormalTok{ (\{ reason}\OperatorTok{,}\NormalTok{ report \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{\}}\OperatorTok{,}      \CommentTok{// the old node\textquotesingle{}s transport has stopped}
   \DataTypeTok{onConnectError}\OperatorTok{:}\NormalTok{ (err) }\KeywordTok{=\textgreater{}} \FunctionTok{showOffline}\NormalTok{(err)}\OperatorTok{,}       \CommentTok{// a return the session started, whose connect() threw}
   \DataTypeTok{onCloseError}\OperatorTok{:}\NormalTok{   (\{ report \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{\}}\OperatorTok{,}              \CommentTok{// the old transport would not stop}
 \NormalTok{\})}\OperatorTok{;}
+
+\CommentTok{// The subscribe threw on a live node. End that node, wait, ask for a new one.}
+\KeywordTok{async} \KeywordTok{function} \FunctionTok{retrySubscribe}\NormalTok{(gen) \{}
+  \ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{suspend}\NormalTok{(}\StringTok{\textquotesingle{}subscribe{-}failed\textquotesingle{}}\NormalTok{)}\OperatorTok{;}        \CommentTok{// onStopSubscriptions, then an orderly leave}
+  \KeywordTok{const}\NormalTok{ wait }\OperatorTok{=}\NormalTok{ retryMs}\OperatorTok{;}
+\NormalTok{  retryMs }\OperatorTok{=} \BuiltInTok{Math}\OperatorTok{.}\FunctionTok{min}\NormalTok{(retryMs }\OperatorTok{*} \DecValTok{2}\OperatorTok{,} \DecValTok{30\_000}\NormalTok{)}\OperatorTok{;}
+  \ControlFlowTok{await} \KeywordTok{new} \BuiltInTok{Promise}\NormalTok{((r) }\KeywordTok{=\textgreater{}} \PreprocessorTok{setTimeout}\NormalTok{(r}\OperatorTok{,}\NormalTok{ wait))}\OperatorTok{;}
+  \ControlFlowTok{if}\NormalTok{ (session}\OperatorTok{.}\AttributeTok{gen} \OperatorTok{!==}\NormalTok{ gen }\OperatorTok{||}\NormalTok{ session}\OperatorTok{.}\AttributeTok{state} \OperatorTok{===} \StringTok{\textquotesingle{}closed\textquotesingle{}}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}   \CommentTok{// something else moved the session on}
+  \ControlFlowTok{try}\NormalTok{ \{ }\ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{resume}\NormalTok{()}\OperatorTok{;}\NormalTok{ \}                   }\CommentTok{// clears the suspension, starts a NEW generation}
+  \ControlFlowTok{catch}\NormalTok{ (err) \{ }\FunctionTok{showOffline}\NormalTok{(err)}\OperatorTok{;}\NormalTok{ \}}
+\NormalTok{\}}
 
 \FunctionTok{attachBrowser}\NormalTok{(monitor}\OperatorTok{,} \BuiltInTok{window}\OperatorTok{,} \BuiltInTok{document}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{hiddenGraceMs}\OperatorTok{:} \FunctionTok{hiddenGraceMs}\NormalTok{(}\BuiltInTok{window}\NormalTok{) \})}\OperatorTok{;}
 \ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{start}\NormalTok{()}\OperatorTok{;}
@@ -1062,6 +1083,40 @@ subscribe again.
   \textbf{Stop using the old peer.} After \texttt{onStopSubscriptions}
   returns, nothing of that peer may be used. Drop your reference in that
   callback.
+\item
+  \textbf{Expose the peer after the subscribe, and only if the
+  generation is still current.} The \texttt{signal} handed to
+  \texttt{onStartSubscriptions} aborts when the session ends that
+  generation, just before \texttt{onStopSubscriptions} runs. A
+  generation can end while \texttt{await\ p.sub()} is pending: an urgent
+  close, a tab hidden on a phone. Code that then writes
+  \texttt{peer\ =\ p} after the await has put back a RETIRED peer. Code
+  that writes it before the await offers a peer with no subscription.
+  Assign after the await, inside \texttt{if\ (!signal.aborted)}, and
+  drop rows once the signal has aborted.
+\item
+  \textbf{Catch a subscribe that fails.} If
+  \texttt{onStartSubscriptions} throws, the session tells nobody.
+  \texttt{whenRegistered(gen)} resolves
+  \texttt{\textquotesingle{}aborted\textquotesingle{}},
+  \texttt{session.state} stays
+  \texttt{\textquotesingle{}starting-subscriptions\textquotesingle{}},
+  the session keeps the peer, and \texttt{session.start()} resolves the
+  same generation again. \texttt{onConnectError} is NOT called: it
+  reports only a \texttt{connect} the session itself began. Catch inside
+  the callback. If \texttt{signal.aborted}, return: the generation ended
+  first. Otherwise report the error, rethrow it, and retry as
+  \texttt{retrySubscribe} does. \texttt{session.suspend(reason)} ends
+  the generation with an orderly leave and holds the session off.
+  \texttt{session.resume()} clears that and starts a new generation. A
+  callback that catches and returns normally makes
+  \texttt{whenRegistered} resolve
+  \texttt{\textquotesingle{}registered\textquotesingle{}} with nothing
+  subscribed. The 2 to 30 second wait is the sample's choice. The
+  session adds its own wait on top when the last generation started less
+  than 30 seconds ago. An app with a suspend of its own checks its own
+  flag before it calls \texttt{resume()}. Do not retry an error that
+  cannot change, such as \texttt{PUBLISH\_INVALID\_TOPIC}.
 \item
   \textbf{Pass the grace.} \texttt{attachBrowser} waits 0 ms by default:
   every hidden tab leaves at once. Pass
@@ -1123,7 +1178,8 @@ number and its peer (\texttt{null} while off) \\
 \texttt{onStartSubscriptions} has settled for that generation.
 \texttt{start()} resolves BEFORE that, so await this before you publish.
 It resolves \texttt{\textquotesingle{}aborted\textquotesingle{}} for a
-generation that ended first \\
+generation that ended first, and for one whose
+\texttt{onStartSubscriptions} threw \\
 \texttt{session.whenSeated(gen,\ \{\ topics,\ timeoutMs\ \})} & resolves
 \texttt{\{\ status:\ \textquotesingle{}seated\textquotesingle{}\ \textbackslash{}\textbar{}\ \textquotesingle{}partial-timeout\textquotesingle{}\ \textbackslash{}\textbar{}\ \textquotesingle{}aborted\textquotesingle{},\ seated,\ timedOut\ \}}
 when \texttt{peer.isSeated(topic)} is true for the topics, or 5 seconds
@@ -1350,6 +1406,11 @@ zero. Pass \texttt{timeoutMs:\ 25\_000} to span one full cycle, or
 subscribe as above and keep the subscription open. How long the demand
 takes to reach the root was not measured at 4.176.1.
 
+\textbf{A result can come from cache.} The call reads the metric topic
+from its history, so a snapshot published before you asked counts, and
+\texttt{stale} is then \texttt{false}. Check \texttt{snap.ts}: it is the
+root's clock when it took the newest snapshot in the result.
+
 \begin{itemize}
 \tightlist
 \item
@@ -1454,11 +1515,12 @@ seconds, and reads open connections from the transport
 \begin{Shaded}
 \begin{Highlighting}[]
 \KeywordTok{let}\NormalTok{ transport }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}                      \CommentTok{// set from connect()\textquotesingle{}s result, inside the session\textquotesingle{}s connect callback}
-\KeywordTok{let}\NormalTok{ zeroSince }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}
+\KeywordTok{let}\NormalTok{ zeroSince }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}                      \CommentTok{// when THIS generation\textquotesingle{}s links first read 0}
+\KeywordTok{let}\NormalTok{ watchedGen }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}
 
-\PreprocessorTok{setInterval}\NormalTok{(}\KeywordTok{async}\NormalTok{ () }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
-  \ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{monitor}\OperatorTok{.}\AttributeTok{serving}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}            \CommentTok{// off the mesh on purpose: nothing is wedged}
-  \ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{session}\OperatorTok{.}\AttributeTok{peer}\NormalTok{) }\ControlFlowTok{return} \FunctionTok{retryStart}\NormalTok{()}\OperatorTok{;}  \CommentTok{// a connect failed: try again, on a backoff}
+\KeywordTok{const}\NormalTok{ watchdog }\OperatorTok{=} \PreprocessorTok{setInterval}\NormalTok{(}\KeywordTok{async}\NormalTok{ () }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+  \ControlFlowTok{if}\NormalTok{ (session}\OperatorTok{.}\AttributeTok{gen} \OperatorTok{!==}\NormalTok{ watchedGen) \{ watchedGen }\OperatorTok{=}\NormalTok{ session}\OperatorTok{.}\AttributeTok{gen}\OperatorTok{;}\NormalTok{ zeroSince }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}\NormalTok{ \}   }\CommentTok{// a new node inherits no old outage}
+  \ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{monitor}\OperatorTok{.}\AttributeTok{serving} \OperatorTok{||}\NormalTok{ session}\OperatorTok{.}\AttributeTok{state} \OperatorTok{!==} \StringTok{\textquotesingle{}active\textquotesingle{}}\NormalTok{) \{ zeroSince }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;} \ControlFlowTok{return}\OperatorTok{;}\NormalTok{ \}}
   \KeywordTok{const}\NormalTok{ links }\OperatorTok{=}\NormalTok{ transport}\OperatorTok{.}\FunctionTok{meshBoundCount}\NormalTok{()}\OperatorTok{;}           \CommentTok{// open, authenticated connections}
   \ControlFlowTok{if}\NormalTok{ (links }\OperatorTok{\textgreater{}} \DecValTok{0}\NormalTok{) \{ zeroSince }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;} \ControlFlowTok{return}\OperatorTok{;}\NormalTok{ \}}
 \NormalTok{  zeroSince }\OperatorTok{??=} \BuiltInTok{Date}\OperatorTok{.}\FunctionTok{now}\NormalTok{()}\OperatorTok{;}
@@ -1468,8 +1530,29 @@ seconds, and reads open connections from the transport
     \ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{resume}\NormalTok{()}\OperatorTok{.}\FunctionTok{catch}\NormalTok{(showOffline)}\OperatorTok{;}
 \NormalTok{  \}}
 \NormalTok{\}}\OperatorTok{,} \DecValTok{5\_000}\NormalTok{)}\OperatorTok{;}
+
+\KeywordTok{function} \FunctionTok{stopWatchdog}\NormalTok{() \{ }\PreprocessorTok{clearInterval}\NormalTok{(watchdog)}\OperatorTok{;}\NormalTok{ zeroSince }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}\NormalTok{ \}}
 \end{Highlighting}
 \end{Shaded}
+
+Only \texttt{\textquotesingle{}active\textquotesingle{}} has links to
+count. \texttt{\textquotesingle{}connecting\textquotesingle{}} and
+\texttt{\textquotesingle{}starting-subscriptions\textquotesingle{}} mean
+a start is in progress: leave it alone.
+\texttt{\textquotesingle{}stopping\textquotesingle{}} and
+\texttt{\textquotesingle{}disconnected\textquotesingle{}} mean there is
+no live node: it is ending, the session is suspended, the monitor holds
+it off, or a connect failed.
+\texttt{\textquotesingle{}close-failed\textquotesingle{}} is the
+session's to settle. The outage clock is cleared in every state but
+\texttt{\textquotesingle{}active\textquotesingle{}}, and whenever
+\texttt{session.gen} changes.
+
+A null \texttt{session.peer} is NOT a failure by itself: it is null
+during every suspend and every connect. A connect that failed is
+reported where it failed, to the \texttt{catch} around \texttt{start()}
+or \texttt{resume()} and to \texttt{onConnectError}. Retry from there,
+on your own backoff.
 
 The 5 and 25 seconds are axona-chat's choices, and so is its backoff
 between rebuild attempts: 10 seconds, doubling to 60. They are not
@@ -1477,10 +1560,49 @@ kernel constants. The rebuild goes \emph{through the session}, so the
 two parts never fight: the watchdog does nothing while the monitor says
 the page cannot serve.
 
-\textbf{Confirm sends by their echo.} Keep each publish as
-\emph{pending} until your own \texttt{msgId} comes back through your
-subscription while the node has an open connection. An echo on a node
-with none proves only that your own process heard you.
+\textbf{Confirm sends by their echo, and call it an echo.} Keep each
+publish as \emph{pending} until your own \texttt{msgId} comes back
+through your subscription while the node has an open connection. This is
+a heuristic. It shows that THIS node saw its own publish come back. It
+does not show that any other reader received it. An echo on a node with
+no open connection proves only that your own process heard you.
+
+Readiness comes in this order, and each step proves one thing:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Step
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+What it proves
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1. \texttt{connect()} resolved & With the defaults, one live WebRTC
+connection existed at that moment. Nothing about any topic. \\
+2. \texttt{await\ session.whenRegistered(gen)} is
+\texttt{\textquotesingle{}registered\textquotesingle{}} & Your
+\texttt{onStartSubscriptions} finished without throwing and the
+generation had not ended. Each \texttt{peer.sub()} has sent its request.
+No answer is implied. \\
+3. \texttt{(await\ session.whenSeated(gen,\ \{\ topics\ \})).status} is
+\texttt{\textquotesingle{}seated\textquotesingle{}} &
+\texttt{peer.isSeated(topic)} is true for each topic: the node holds the
+subscription and is the topic's root or has a committed attachment to
+its tree. NOT that your app has read the replay. \\
+4. your own \texttt{msgId} arrives in your handler & The publish reached
+a root and came back to this node. If this node is the root, it never
+left the process. \\
+5. another reader reports it & Somebody else received it. No kernel call
+gives you this. It takes a second node, or a reply your application
+defines. \\
+\end{longtable}
+}
 
 \textbf{Replay what a dead node stranded.} A \texttt{makeMessage} body
 has no timestamp, so publishing the \emph{same body} under the
@@ -1512,9 +1634,13 @@ A managed session does this for you. Without one:
 
 \texttt{leave()} hands the topics this node was serving to other nodes,
 tells its neighbours it is going, and stops the transport.
-\texttt{hardDeadlineMs} is ONE deadline for everything sent on the wire.
-When it passes, nothing more is sent. It does not bound the local
-teardown after it. \texttt{report.handoff} is
+\texttt{hardDeadlineMs} is ONE budget for the waits on the wire: the
+drain, the handoff and the notice to neighbours each wait at most what
+is left of it. It is NOT a promise of silence afterwards. The step-down
+between the handoff and the notice runs once whatever is left, and for a
+topic this node relays to readers it may still send each reader a REHOME
+and the parent an UNSUB. The budget does not bound the local teardown
+either. \texttt{report.handoff} is
 \texttt{\textquotesingle{}none\textquotesingle{}},
 \texttt{\textquotesingle{}completed\textquotesingle{}},
 \texttt{\textquotesingle{}partial-timeout\textquotesingle{}},

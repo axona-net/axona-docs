@@ -29,7 +29,8 @@ const author = await createAuthorIdentity({ persistAs: 'session-pubsub-demo:auth
 $('who').textContent = `kernel ${KERNEL_VERSION} · author ${author.authorId.slice(0, 8)}`;
 
 // ── The application's own state ─────────────────────────────────────────
-let peer = null;               // the current generation's peer, or null while off the mesh
+let peer = null;               // the send-ready peer: subscribed, of the current generation. null otherwise
+let retryMs = 2_000;           // wait before retrying a failed subscribe. This page's choice, not a kernel constant.
 const shown = new Map();       // msgId -> <li>. A new node replays history, so render by msgId.
 
 function onEnvelope(env) {
@@ -47,18 +48,36 @@ function onEnvelope(env) {
 }
 
 // Subscribe on ONE node. `signal` belongs to that node's generation and
-// aborts when the session ends it.
+// aborts when the session ends it. A row that arrives after that is dropped.
 async function subscribe(p, signal) {
   await p.sub(TOPIC, (env) => {
+    if (signal.aborted) return;                        // a row from a node the session has ended
     if (env.terminated) {
       // The root ended the topic's generation and the kernel stopped this
       // subscription. There is no message on this row. Subscribe again.
       say('topic terminated at generation', env.generation, '- subscribing again');
-      if (!signal.aborted) subscribe(p, signal).catch((e) => say('re-subscribe failed:', e.code || e.message));
+      subscribe(p, signal).catch((e) => say('re-subscribe failed:', e.code || e.message));
       return;
     }
     onEnvelope(env);
   }, { since: 'all' });
+}
+
+// The subscribe failed on a live node. The session reports that nowhere and
+// retries nothing: it keeps the node and stays in 'starting-subscriptions'.
+// End that node, wait, and ask for a new one.
+async function retrySubscribe(gen) {
+  await session.suspend('subscribe-failed');           // onStopSubscriptions runs, then an orderly leave
+  const wait = retryMs;
+  retryMs = Math.min(retryMs * 2, 30_000);
+  say(`generation ${gen}: retrying in ${wait} ms`);
+  await new Promise((r) => setTimeout(r, wait));
+  if (session.gen !== gen || session.state === 'closed') return;   // something else moved the session on
+  try {
+    await session.resume();                            // clears the suspension and starts a NEW generation
+  } catch (err) {
+    say('connect failed:', err.code || err.name, '-', err.message);
+  }
 }
 
 // ── The session: one generation = one node under one fresh id ───────────
@@ -78,7 +97,8 @@ const session = createManagedSession({
     return p;
   },
 
-  // The session is ending this node. Synchronous. Use nothing of it afterwards.
+  // The session is ending this node, and has already aborted its signal.
+  // Synchronous. Use nothing of the node afterwards.
   onStopSubscriptions: ({ sessionGen, reason, urgent }) => {
     peer = null;
     say(`generation ${sessionGen}: leaving (${reason}, ${urgent ? 'urgent close' : 'orderly leave'})`);
@@ -90,10 +110,21 @@ const session = createManagedSession({
   },
 
   // A new node is up. The session re-subscribes nothing: that is this function's job.
+  // `peer` is set only AFTER the subscribe, and only if the session has not
+  // ended this node while the subscribe was pending.
   onStartSubscriptions: async ({ peer: p, nodeId, nodeIdChanged, sessionGen, signal }) => {
-    peer = p;
     say(`generation ${sessionGen}: node ${String(nodeId).slice(0, 12)}`, nodeIdChanged ? '(a new id)' : '(the same id)');
-    await subscribe(p, signal);
+    try {
+      await subscribe(p, signal);
+    } catch (err) {
+      if (signal.aborted) return;                      // the node ended first: nothing failed
+      say(`generation ${sessionGen}: subscribe failed:`, err.code || err.name, '-', err.message);
+      retrySubscribe(sessionGen);
+      throw err;                                       // whenRegistered(sessionGen) resolves 'aborted'
+    }
+    if (signal.aborted) return;                        // ended while the subscribe was pending: p is retired
+    peer = p;
+    retryMs = 2_000;
   },
 
   // A return the session started by itself (the tab came back) whose connect() threw.
@@ -111,7 +142,10 @@ say(`hidden-tab grace: ${grace} ms`);
 async function start() {
   try {
     const gen = await session.start();
-    if (gen === null) say('not started: the page cannot serve right now (hidden or offline). It starts when it can.');
+    if (gen === null) { say('not started: the page cannot serve right now (hidden or offline). It starts when it can.'); return; }
+    // start() resolves BEFORE onStartSubscriptions has finished.
+    const registered = await session.whenRegistered(gen);
+    say(`generation ${gen}: ${registered === 'registered' ? 'subscribed' : 'not subscribed (the subscribe failed, or the node ended first)'}`);
   } catch (err) {
     // MESH_UNREACHABLE: the bridge answered and no WebRTC peer formed in time.
     say('connect failed:', err.code || err.name, '-', err.message);
