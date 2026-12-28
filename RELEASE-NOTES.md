@@ -7,6 +7,29 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.176.1 → 4.177.0, relay 0.223.0, bridge 2.213.0 — a subscriber checks a signature without a pull; a root claim announces one topic by default (2026-12-28)
+
+**Released on David's word ("Yes, release 4.177.0 once the suite passes"). Tag v4.177.0 at 93fd752; relay 0.223.0 at 1003fbd; bridge 2.213.0 at 80a2bf7; axona-chat 0.128.0 at 59be155; axona-share 0.80.0 at 7de4a04; axona-portal 0.57.0 at 462463a; dht-sim 0.163.0 at ecf9ba5. The signature change was reviewed and cleared by Orion and Aster. The default change was not put to the council; David decided it.**
+
+Could a subscriber tell who wrote a message it was handed? Not without asking the network again. Delivery replaces a row's `ts` and `seq` with the root's stamp, so every subscriber orders a topic the same way. Both fields are under the author's signature. `verifyEnvelope(row)` therefore answered `bad_signature` for an authentic message, and the only check was `pull(msgId)` and a verify of the pulled copy: one round trip per message.
+
+What changed:
+
+- **`verifyDelivered(row)`.** Every delivered message row now also carries the two values the publisher signed, `publisherTs` and `publisherSeq`, beside the root's `ts` and `seq`. The new export puts them back and checks the signature. No pull. A pulled copy has neither field and is verified as it stands, so one call serves both. Authorship is `ok && signed`; the result names `signerPubkey`. It does not say the signer is someone you trust, and it does not cover the root's stamp. Ordering is unchanged. An application that never verifies pays for two numbers a row.
+- **`ANNOUNCE_NEW_ONLY` is on by default.** A node that claims the root of a new topic announces that one topic. Before, each claim re-sent the node's whole list. The option shipped in 4.150.0, off, and was set by environment on the relays and bridges. It changes what the SENDER lists, so a browser, an application or anyone else's node left at the default still sent its whole list. `ANNOUNCE_NEW_ONLY=0` turns it off. A receiver needs no change; a network with some nodes on and some off works, and gains only from the nodes that have it on.
+
+Nothing else. axona-chat 0.128.0, axona-share 0.80.0 and axona-portal 0.57.0 are the new pin and no other change; axona-chat 0.127.0 (presence removed, a notice when the network ends a topic) went out earlier the same day on 4.176.1.
+
+Tested. `test/fence_verify_delivered.mjs`, 35 checks on real peers, and `test/fence_verify_delivered_relay.mjs`, 11 checks through a relay that replays to itself and to a subscriber below it; both fail with the change removed. `test/fence_announce_new_only.mjs` gained four checks of the default, the option and the environment override. Kernel `npm test` 373 of 373 on the released tree (19:50Z to 19:56Z). Relay, bridge (11), chat (244) and portal (6 of 6) tests passed on the new pin. The simulator's vendor sync failed its `buildAxonTree localize` smoke on the first run and passed every gate on the second; that flake is known and its cause is still unconfirmed.
+
+What is measured about the default, and what is not: on testnet, three hosts in one region and about 3,041 publications a run, a one-core bridge stalled in 3 of 3 runs with the option off and in 0 of 6 with it on (the 4.150.0 entry). Three runs a side on one small mesh. Nothing was measured for this release with browsers or applications newly carrying it.
+
+Where it runs, each read back on 2026-12-28. Testnet bridges B1 and B2 serve 2.213.0 / 4.177.0 from 20:01Z. Both production bridges answer ok on 2.213.0 / 4.177.0 at 20:10Z through their public names; the token-gated fields of `/healthz` were not read. Relays, 48 of 48 on 4.177.0 by the fleet collector at 20:09Z, one connected component: axona-linux 5, axona-win 20 alone (`RESULT=OK`, `kernels=[20x4.177.0]`), the four droplets 3, 2, 2, 2, then air 6 and m1 8. No host dropped below its count. axona.chat serves the bundle built here; axona-share's page reads five `?v=4.177.0`. `ops/release.sh check 4.177.0` printed COMPLETE at 20:16Z.
+
+Not done: the council seats have not reloaded and run the kernel they started with. The programmer guide still tells applications to pull and verify; its correction follows. The cold-reader scripts the procedure names before and after a roll were not run, by David's standing choice; the fleet collector read the relays.
+
+---
+
 ## kernel 4.176.0 → 4.176.1, relay 0.222.0, bridge 2.212.0 — the standard library's message module can be imported from its front door (2026-12-28)
 
 **Released on David's word ("Ship the 4.176.1 patch first"; asked how far, "Full promotion now"). Tag v4.176.1 at 4759a83; relay 0.222.0 at 5b89c40; bridge 2.212.0 at 942d66f; axona-chat 0.126.0 at af4b168; axona-share 0.79.0 at 31c1488; axona-portal 0.56.0 at f1e3fe6; dht-sim 0.162.0 at a25fd45. NOT reviewed by the council before release: the change is one export line, two error strings and five comments, found by an audit of the programmer guide the same night.**
