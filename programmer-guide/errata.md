@@ -85,6 +85,15 @@ Corrected again the same day after Aster's review:
   `confirmAuthor`: pull the copy, require the same `msgId`, `ok` and `signed`,
   the expected topic, and a signer key the app already trusts. A subscriber's
   kernel does not verify an ordinary delivered row.
+- **API Reference, AI Grounding and AI Reference: verifying a delivered row
+  (kernel 4.177.0, 2026-12-28).** The set told applications to pull a message
+  and verify the pulled copy, because `verifyEnvelope` answers `bad_signature`
+  for a delivered row. Kernel 4.177.0 adds `verifyDelivered(row)`: a delivered
+  row carries `publisherTs` and `publisherSeq`, and the call checks the
+  signature with no pull. All three documents now show `confirmDelivered`
+  first and keep `confirmAuthor` for a kernel before 4.177.0 or a bare `msgId`.
+  The file names still say v4.176.1; the passages are marked with the kernel
+  that added them.
 - **AI Grounding (rule 5, Program 1) and Programmer Guide §5.11: "delivered".**
   They treated the return of your own `msgId` as delivery. It is this node's
   own echo. It does not show that another reader received the message. The

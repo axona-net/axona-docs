@@ -731,11 +731,70 @@ answered. Use \texttt{pullOutcome} when silence must not read as
 absence.
 
 \subsubsection{\texorpdfstring{Who wrote this message? ---
-\texttt{confirmAuthor}}{Who wrote this message? --- confirmAuthor}}\label{who-wrote-this-message-confirmauthor}
+\texttt{confirmDelivered} (kernel
+4.177.0)}{Who wrote this message? --- confirmDelivered (kernel 4.177.0)}}\label{who-wrote-this-message-confirmdelivered-kernel-4.177.0}
 
 A root verifies a publish when it takes it. A subscriber's kernel does
 NOT verify a delivered row: \texttt{row.signerPubkey} on an ordinary row
-is a claim. To name an author, run this, and copy it whole:
+is a claim. To name an author from a row a handler received, run this,
+and copy it whole:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ \{ verifyDelivered}\OperatorTok{,}\NormalTok{ deriveTopicId \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol\textquotesingle{}}\OperatorTok{;}   \CommentTok{// kernel 4.177.0 or later, in THIS app}
+
+\CommentTok{// Resolves the signer\textquotesingle{}s Author ID when \textasciigrave{}trustedAuthorId\textasciigrave{} signed this delivered row for \textasciigrave{}topic\textasciigrave{}.}
+\CommentTok{// Resolves null otherwise: authorship is unconfirmed. No pull, no network.}
+\KeywordTok{async} \KeywordTok{function} \FunctionTok{confirmDelivered}\NormalTok{(row}\OperatorTok{,}\NormalTok{ topic}\OperatorTok{,}\NormalTok{ trustedAuthorId) \{}
+  \ControlFlowTok{try}\NormalTok{ \{}
+    \KeywordTok{const}\NormalTok{ res }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{verifyDelivered}\NormalTok{(row)}\OperatorTok{;}                     \CommentTok{// puts publisherTs / publisherSeq back, then checks}
+    \ControlFlowTok{if}\NormalTok{ (res}\OperatorTok{.}\AttributeTok{ok} \OperatorTok{!==} \KeywordTok{true} \OperatorTok{||}\NormalTok{ res}\OperatorTok{.}\AttributeTok{signed} \OperatorTok{!==} \KeywordTok{true}\NormalTok{) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}    \CommentTok{// an unsigned row is \{ ok: true, signed: false \}}
+    \ControlFlowTok{if}\NormalTok{ (}\ControlFlowTok{await} \FunctionTok{deriveTopicId}\NormalTok{(row}\OperatorTok{.}\AttributeTok{topic}\NormalTok{) }\OperatorTok{!==} \ControlFlowTok{await} \FunctionTok{deriveTopicId}\NormalTok{(topic)) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}   \CommentTok{// signed for another topic}
+    \ControlFlowTok{if}\NormalTok{ (res}\OperatorTok{.}\AttributeTok{signerPubkey} \OperatorTok{!==}\NormalTok{ trustedAuthorId) }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}      \CommentTok{// a valid signature by somebody else}
+    \ControlFlowTok{return}\NormalTok{ res}\OperatorTok{.}\AttributeTok{signerPubkey}\OperatorTok{;}
+\NormalTok{  \} }\ControlFlowTok{catch}\NormalTok{ \{ }\ControlFlowTok{return} \KeywordTok{null}\OperatorTok{;}\NormalTok{ \}}
+\NormalTok{\}}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Call \texttt{verifyDelivered} on the row, never
+  \texttt{verifyEnvelope}. Since 4.177.0 a delivered message row carries
+  \texttt{publisherTs} and \texttt{publisherSeq}, the two values the
+  author signed, beside the root's \texttt{ts} and \texttt{seq}.
+  \texttt{verifyDelivered} puts them back and checks the signature.
+\item
+  Require \texttt{ok\ ===\ true} AND \texttt{signed\ ===\ true}. An
+  unsigned row carries the pair too and verifies
+  \texttt{\{\ ok:\ true,\ signed:\ false\ \}}. The presence of the pair
+  says nothing about who wrote the row.
+\item
+  Require the row's topic to derive to the topic you subscribed to.
+\item
+  Compare \texttt{signerPubkey} FROM THE RESULT with a key the app
+  ALREADY trusts.
+\item
+  Order by \texttt{row.ts} and \texttt{row.seq} as before. They are the
+  root's stamp and are not under the signature.
+\item
+  A retraction row or a termination row is not a message:
+  \texttt{\{\ ok:\ false,\ reason:\ \textquotesingle{}not\_a\_message\textquotesingle{}\ \}}.
+\end{enumerate}
+
+What decides whether you can do this is the kernel in YOUR application.
+The pair is written by the subscriber's own kernel as it hands the row
+to the handler, so nothing about the rest of the network matters. On
+4.176.1 or earlier there is no \texttt{verifyDelivered} and no pair: use
+\texttt{confirmAuthor} below.
+
+\subsubsection{\texorpdfstring{The same check with a pull ---
+\texttt{confirmAuthor}}{The same check with a pull --- confirmAuthor}}\label{the-same-check-with-a-pull-confirmauthor}
+
+Use this on a kernel before 4.177.0, or when all you hold is a
+\texttt{msgId}. It costs one round trip a message:
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -1005,16 +1064,17 @@ chosen by address. Relays run \texttt{peer.host()}. \\
 \texttt{msgId}. \\
 \texttt{await\ verifyEnvelope(row)} on a delivered row & It returns
 \texttt{bad\_signature} for a signed row: delivery replaced \texttt{ts}
-and \texttt{seq}. Use \texttt{confirmAuthor} (above): it verifies a
-PULLED copy. \\
+and \texttt{seq}. Use \texttt{verifyDelivered(row)} inside
+\texttt{confirmDelivered} (above, kernel 4.177.0), or
+\texttt{confirmAuthor} on an older kernel. \\
 \texttt{if\ (!(await\ verifyEnvelope(env)))}, or testing \texttt{.ok}
 alone & The result is an object, and an unsigned envelope verifies
 \texttt{\{\ ok:\ true,\ signed:\ false\ \}}. Require
 \texttt{.ok\ ===\ true} AND \texttt{.signed\ ===\ true}. \\
 Naming an author from \texttt{row.signerPubkey} on a delivered row & A
 subscriber's kernel does not check a delivered row's signature. Treat
-authorship as unconfirmed until \texttt{confirmAuthor} returns the
-envelope. \\
+authorship as unconfirmed until \texttt{confirmDelivered} returns the
+signer, or \texttt{confirmAuthor} returns the envelope. \\
 \texttt{peer\ =\ p} before \texttt{await\ p.sub(...)}, or after it with
 no \texttt{signal.aborted} check & Program 2: assign after the await,
 only \texttt{if\ (!signal.aborted)}. \\

@@ -385,11 +385,51 @@ const out  = await peer.pullOutcome(msgId, { topic });
 means a holder had nothing OR nobody answered. Use `pullOutcome` when silence
 must not read as absence.
 
-### Who wrote this message? — `confirmAuthor`
+### Who wrote this message? — `confirmDelivered` (kernel 4.177.0)
 
 A root verifies a publish when it takes it. A subscriber's kernel does NOT
 verify a delivered row: `row.signerPubkey` on an ordinary row is a claim. To
-name an author, run this, and copy it whole:
+name an author from a row a handler received, run this, and copy it whole:
+
+```js
+import { verifyDelivered, deriveTopicId } from '@axona/protocol';   // kernel 4.177.0 or later, in THIS app
+
+// Resolves the signer's Author ID when `trustedAuthorId` signed this delivered row for `topic`.
+// Resolves null otherwise: authorship is unconfirmed. No pull, no network.
+async function confirmDelivered(row, topic, trustedAuthorId) {
+  try {
+    const res = await verifyDelivered(row);                     // puts publisherTs / publisherSeq back, then checks
+    if (res.ok !== true || res.signed !== true) return null;    // an unsigned row is { ok: true, signed: false }
+    if (await deriveTopicId(row.topic) !== await deriveTopicId(topic)) return null;   // signed for another topic
+    if (res.signerPubkey !== trustedAuthorId) return null;      // a valid signature by somebody else
+    return res.signerPubkey;
+  } catch { return null; }
+}
+```
+
+1. Call `verifyDelivered` on the row, never `verifyEnvelope`. Since 4.177.0 a
+   delivered message row carries `publisherTs` and `publisherSeq`, the two
+   values the author signed, beside the root's `ts` and `seq`.
+   `verifyDelivered` puts them back and checks the signature.
+2. Require `ok === true` AND `signed === true`. An unsigned row carries the
+   pair too and verifies `{ ok: true, signed: false }`. The presence of the
+   pair says nothing about who wrote the row.
+3. Require the row's topic to derive to the topic you subscribed to.
+4. Compare `signerPubkey` FROM THE RESULT with a key the app ALREADY trusts.
+5. Order by `row.ts` and `row.seq` as before. They are the root's stamp and
+   are not under the signature.
+6. A retraction row or a termination row is not a message:
+   `{ ok: false, reason: 'not_a_message' }`.
+
+What decides whether you can do this is the kernel in YOUR application. The
+pair is written by the subscriber's own kernel as it hands the row to the
+handler, so nothing about the rest of the network matters. On 4.176.1 or
+earlier there is no `verifyDelivered` and no pair: use `confirmAuthor` below.
+
+### The same check with a pull — `confirmAuthor`
+
+Use this on a kernel before 4.177.0, or when all you hold is a `msgId`. It
+costs one round trip a message:
 
 ```js
 import { verifyEnvelope, deriveTopicId } from '@axona/protocol';
@@ -549,9 +589,9 @@ Switch on `err.code`. The full table is Reference §14.
 | `region: 'eucentral'`, `'uknorth'`, an invented name (unknown region: throws) | `regionNameForLatLng(lat, lng)` or a name from `CANONICAL_REGIONS` |
 | `peer.host(myTopic)` to keep my topic alive | Nothing. Roots are chosen by address. Relays run `peer.host()`. |
 | `if (row.deleted) return;` as the only guard | Guard `row.terminated` too: that row has no `message` and no `msgId`. |
-| `await verifyEnvelope(row)` on a delivered row | It returns `bad_signature` for a signed row: delivery replaced `ts` and `seq`. Use `confirmAuthor` (above): it verifies a PULLED copy. |
+| `await verifyEnvelope(row)` on a delivered row | It returns `bad_signature` for a signed row: delivery replaced `ts` and `seq`. Use `verifyDelivered(row)` inside `confirmDelivered` (above, kernel 4.177.0), or `confirmAuthor` on an older kernel. |
 | `if (!(await verifyEnvelope(env)))`, or testing `.ok` alone | The result is an object, and an unsigned envelope verifies `{ ok: true, signed: false }`. Require `.ok === true` AND `.signed === true`. |
-| Naming an author from `row.signerPubkey` on a delivered row | A subscriber's kernel does not check a delivered row's signature. Treat authorship as unconfirmed until `confirmAuthor` returns the envelope. |
+| Naming an author from `row.signerPubkey` on a delivered row | A subscriber's kernel does not check a delivered row's signature. Treat authorship as unconfirmed until `confirmDelivered` returns the signer, or `confirmAuthor` returns the envelope. |
 | `peer = p` before `await p.sub(...)`, or after it with no `signal.aborted` check | Program 2: assign after the await, only `if (!signal.aborted)`. |
 | Expecting `onConnectError` when a subscribe throws | It is not called. Catch inside `onStartSubscriptions` (Program 2). |
 | "Delivered" shown because your own `msgId` came back | That is this node's own echo. Label it so. |
@@ -1208,8 +1248,53 @@ valid signed message. `pull` returns the envelope with the publisher's own
 
 **A delivered row is not authenticated by the subscriber's kernel.** The root
 verified the publish. The node that receives the DELIVER does not verify the
-body, so `row.signerPubkey` on an ordinary row is a claim. To name an author,
-use this helper. It is the same one the Grounding and the API Reference show:
+body, so `row.signerPubkey` on an ordinary row is a claim.
+
+**Since 4.177.0: `verifyDelivered(row)` → `Promise<{ ok, signed, reason?, signerPubkey? }>`.**
+A delivered message row also carries `publisherTs` and `publisherSeq`, the two
+values the author signed. `verifyDelivered` puts them back and checks the
+signature, with no pull. `reason` adds `not_a_message` (a retraction or a
+termination row) and `bad_publisher_stamp` (one of the pair without the other,
+or a non-number) to `verifyEnvelope`'s. A pulled copy has no pair and is
+verified as it stands. To name an author from a row a handler received:
+
+```js
+import { verifyDelivered, deriveTopicId } from '@axona/protocol';   // kernel 4.177.0 or later, in THIS app
+
+// Resolves the signer's Author ID when `trustedAuthorId` signed this delivered row for `topic`.
+// Resolves null otherwise: authorship is unconfirmed. No pull, no network.
+async function confirmDelivered(row, topic, trustedAuthorId) {
+  try {
+    const res = await verifyDelivered(row);                     // puts publisherTs / publisherSeq back, then checks
+    if (res.ok !== true || res.signed !== true) return null;    // an unsigned row is { ok: true, signed: false }
+    if (await deriveTopicId(row.topic) !== await deriveTopicId(topic)) return null;   // signed for another topic
+    if (res.signerPubkey !== trustedAuthorId) return null;      // a valid signature by somebody else
+    return res.signerPubkey;
+  } catch { return null; }
+}
+```
+
+1. Call `verifyDelivered` on the row, never `verifyEnvelope`. Since 4.177.0 a
+   delivered message row carries `publisherTs` and `publisherSeq`, the two
+   values the author signed, beside the root's `ts` and `seq`.
+   `verifyDelivered` puts them back and checks the signature.
+2. Require `ok === true` AND `signed === true`. An unsigned row carries the
+   pair too and verifies `{ ok: true, signed: false }`. The presence of the
+   pair says nothing about who wrote the row.
+3. Require the row's topic to derive to the topic you subscribed to.
+4. Compare `signerPubkey` FROM THE RESULT with a key the app ALREADY trusts.
+5. Order by `row.ts` and `row.seq` as before. They are the root's stamp and
+   are not under the signature.
+6. A retraction row or a termination row is not a message:
+   `{ ok: false, reason: 'not_a_message' }`.
+
+What decides whether you can do this is the kernel in YOUR application. The
+pair is written by the subscriber's own kernel as it hands the row to the
+handler, so nothing about the rest of the network matters. On 4.176.1 or
+earlier there is no `verifyDelivered` and no pair: use `confirmAuthor` below.
+
+On a kernel before 4.177.0, or with only a `msgId` in hand, use this helper.
+It is the same one the Grounding and the API Reference show:
 
 ```js
 import { verifyEnvelope, deriveTopicId } from '@axona/protocol';

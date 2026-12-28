@@ -1571,12 +1571,72 @@ else if (!res.signed) console.warn('well formed, and signed by nobody', env.msgI
 > the kernel replaces `ts` with the root's stamp and `seq` with the root's
 > counter (§1). Evaluated at 4.176.1, an envelope with either field changed
 > returns `{ ok: false, reason: 'bad_signature' }`. To check a delivered
-> message, pull it by `msgId` and verify the pulled copy, as below.
+> message use `verifyDelivered` (below, kernel 4.177.0), or on an older kernel
+> pull it by `msgId` and verify the pulled copy.
 
-#### Confirming who wrote a message
+### `verifyDelivered(row)` → `Promise<{ ok, signed, reason?, signerPubkey? }>`
 
-A root verifies a publish when it takes it. The subscriber's kernel does NOT
-verify the body of an ordinary delivered row, so `env.signerPubkey` in a `sub`
+*Added in kernel 4.177.0.* Verify a row as a `sub` handler received it, with
+no pull.
+
+Since 4.177.0 every delivered message row, signed or not, carries
+`publisherTs` and `publisherSeq`: the publisher's own `ts` and `seq`, captured
+together before the kernel replaces them with the root's stamp.
+`verifyDelivered` copies the row, puts the pair back and runs
+`verifyEnvelope`. `row.ts` and `row.seq` are unchanged and are still what a
+topic is ordered by.
+
+| Result | Meaning |
+|---|---|
+| `{ ok: true, signed: true, signerPubkey }` | The body, the topic descriptor and the publisher pair were signed by `signerPubkey`, and `msgId` is the hash of that key and the body. |
+| `{ ok: true, signed: false, signerPubkey: null }` | A well-formed unsigned message. It names no author. |
+| `{ ok: false, reason }` | Not verified. `reason` is one of `verifyEnvelope`'s, or `not_an_object`, `not_a_message` (a retraction or a termination row), `bad_publisher_stamp` (one of the pair without the other, or a non-number). |
+
+It does NOT say the signer is someone you trust, it does NOT cover `ts` and
+`seq` (the root's stamp), and it does NOT say the row belongs to the topic you
+subscribed to. A pulled envelope has no pair and is verified as it stands, so
+one call serves both.
+
+```js
+import { verifyDelivered, deriveTopicId } from '@axona/protocol';   // kernel 4.177.0 or later, in THIS app
+
+// Resolves the signer's Author ID when `trustedAuthorId` signed this delivered row for `topic`.
+// Resolves null otherwise: authorship is unconfirmed. No pull, no network.
+async function confirmDelivered(row, topic, trustedAuthorId) {
+  try {
+    const res = await verifyDelivered(row);                     // puts publisherTs / publisherSeq back, then checks
+    if (res.ok !== true || res.signed !== true) return null;    // an unsigned row is { ok: true, signed: false }
+    if (await deriveTopicId(row.topic) !== await deriveTopicId(topic)) return null;   // signed for another topic
+    if (res.signerPubkey !== trustedAuthorId) return null;      // a valid signature by somebody else
+    return res.signerPubkey;
+  } catch { return null; }
+}
+```
+
+1. Call `verifyDelivered` on the row, never `verifyEnvelope`. Since 4.177.0 a
+   delivered message row carries `publisherTs` and `publisherSeq`, the two
+   values the author signed, beside the root's `ts` and `seq`.
+   `verifyDelivered` puts them back and checks the signature.
+2. Require `ok === true` AND `signed === true`. An unsigned row carries the
+   pair too and verifies `{ ok: true, signed: false }`. The presence of the
+   pair says nothing about who wrote the row.
+3. Require the row's topic to derive to the topic you subscribed to.
+4. Compare `signerPubkey` FROM THE RESULT with a key the app ALREADY trusts.
+5. Order by `row.ts` and `row.seq` as before. They are the root's stamp and
+   are not under the signature.
+6. A retraction row or a termination row is not a message:
+   `{ ok: false, reason: 'not_a_message' }`.
+
+What decides whether you can do this is the kernel in YOUR application. The
+pair is written by the subscriber's own kernel as it hands the row to the
+handler, so nothing about the rest of the network matters. On 4.176.1 or
+earlier there is no `verifyDelivered` and no pair: use `confirmAuthor` below.
+
+#### Confirming who wrote a message with a pull
+
+Use this on a kernel before 4.177.0, or with only a `msgId` in hand. A root
+verifies a publish when it takes it. The subscriber's kernel does NOT verify
+the body of an ordinary delivered row, so `env.signerPubkey` in a `sub`
 handler is a claim. An application that names an author, or acts on who wrote
 something, confirms it first:
 
