@@ -7,6 +7,36 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.175.0 → 4.176.0, relay 0.221.0, bridge 2.211.0 — a node may leave on purpose, and four smaller things about who owes what (2026-12-28)
+
+**Released on David's word ("Let's do a full release"), with the four pieces chosen by him from a list that stated each one's caveat. Tag v4.176.0 at 0e14515; relay 0.221.0 at fecabb7; bridge 2.211.0 at 3b10efc; axona-chat 0.125.0 at 67af23d; axona-share 0.78.0 at 0407a2b; axona-portal 0.55.0 at 928cd25; dht-sim 0.161.0 at 2f1143a. Each piece was reviewed alone on 4.175.0 by Aster and Orion; both cleared the merged tree after the tag. `ops/release.sh check 4.176.0` printed INCOMPLETE with 10 rows at 02:37:01Z, before the first step, and COMPLETE at 03:15:26Z. THE PROMOTION IS PARTIAL: five relays on one host were not rolled. See the end.**
+
+What should a node do when the device under it is about to stop it? Until now, nothing: a hidden tab or a phone under memory pressure was frozen with its connections open, and its peers found out by timeout. From 4.176.0 a client can leave first and come back as a new node.
+
+What it is NOT: a change to relays or bridges, which never hide. It is NOT a reconnect that keeps the old transport id: the node that returns is a new one. And it is NOT a kernel that reads the browser. The kernel reads no user-agent; the application's environment tells it.
+
+Four pieces, each ON by default.
+
+**A node leaves on purpose (environment-gated disconnect, revision 8).** The kernel's `std` library gains a session, a monitor and a desktop check. A hidden tab leaves at once; a desktop browser waits 30 s first. A node under runtime stress leaves and returns. A child that leaves tells its readers and its parent. A connect that is cancelled leaves nothing behind, and a rejection is released only on positive word that it closed: an unknown closure holds its slot. axona-chat 0.125.0 is the first application to use it. Cleared by both reviewers on LOCAL tests. Its testnet baseline was never run, and nobody has yet watched a phone leave and return on production.
+
+**A backup that also reads keeps what it read (obligation hand-over, revisions 4 to 6).** A backup holding only deletion records hands them to the next root and ends when that root lists them. Three faults in who owned a record: the same generation as both appointer and upstream was one owner where it is two duties; a record granted at one epoch was not counted after a renewal at the next, so a notice listing only the newer records ended the role with the older one in it; and a deletion delivered by an upstream that names no generation had no owner, so the end of the appointment took it and a late body came back. Each now has its own owner key. A grant that does not list a record does not end it.
+
+**A pull for a round closed long ago is refused by its age.** The guard that refuses it is inclusive at the offer timeout, as the sweep that closes an offer is. A forgotten round of exactly that age got through before.
+
+**A backup says whose backup it is.** A role row carries `backupOf`, the node the role last took a replica from, and the relay's health dump carries it. Diagnostic only. It names the sender a backup reports. It does not prove that node is still root. On its first reading after the roll it showed that the node replicating #council to a relay backup was a council seat, where I had said the root must be on a host I could not read.
+
+Tests: the kernel suite is 371 of 371 on the merged tree. The disconnect merge conflicted only in the two generated registration manifests; regenerated, they differ from the disconnect branch's own by three sites each moved one line. On other heads the same day one fence, `fence_bridge_return_peer`, failed 1 check of 90 in 2 of 6 full runs and passed 66 of 66 alone; the runner did not keep the failing check's name. Cause unconfirmed. Relay tests exit 0; bridge tests 11 of 11 in the last suite; chat 227 tests; portal 6 of 6 fences.
+
+What nobody has reviewed: the four together, before the tag. Aster ran 514 checks in 13 suites on the tagged tree afterwards and Orion read the diff; neither found a conflict.
+
+Where it runs, each read back on 2026-12-28. Both testnet bridges and both production bridges serve 2.211.0 / 4.176.0, the production pair through their public names at 02:52Z; the token-gated fields of `/healthz` were not read. Apps: chat 0.125.0 (served bundle `index-D9f4Hw_2.js`, the local build's name), share 0.78.0 (five tags at 4.176.0), portal 0.55.0, simulator 0.161.0. Relays, rolled by the fleet tool on David's word: four droplets (9), air 6, m1 8, axona-win 20, each host at its count; the fleet collector read kernel 4.176.0 from all 43 at 03:09Z, with one topic root each for the standing topics it could see and no topic with two.
+
+**NOT rolled: axona-linux, 5 relays, still on 4.175.0.** The host refuses the operator Mac's login since its key changed. So production is 43 relays on 4.176.0 and 5 on 4.175.0 until that host is rolled.
+
+One tool reading that disagrees with its evidence: axona-win's controller ended `RESULT=OK` and its summary read 19 services on 4.176.0 and 1 on 4.175.0. That service's own log shows its newest start on 4.176.0, and the collector reads 4.176.0 from it. The status column read an older banner in a log that holds two.
+
+---
+
 ## kernel 4.174.0 → 4.175.0, relay 0.220.0, bridge 2.210.0 — two roots that share most of their history can merge (2026-12-21)
 
 **Built on David's word ("Let's do all of these") and released on it ("Release 4.175.0"). Tag v4.175.0 at 9866a88; relay 0.220.0 at 797803b; bridge 2.210.0 at 18efb95; axona-chat 0.124.0 at ec10229; axona-share 0.77.0 at 1af0534; axona-portal 0.54.0 at d8d95d8; dht-sim 0.160.0 at 0a4d7f3. Reviewed by Aster and Orion over seven rounds; both cleared 16e33a2, and 9866a88 adds one test to it and nothing under `src`. `ops/release.sh check 4.175.0` printed INCOMPLETE with 10 rows at 17:54:49Z, before the first step.**
