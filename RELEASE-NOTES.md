@@ -7,6 +7,27 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.176.0 → 4.176.1, relay 0.222.0, bridge 2.212.0 — the standard library's message module can be imported from its front door (2026-12-28)
+
+**Released on David's word ("Ship the 4.176.1 patch first"; asked how far, "Full promotion now"). Tag v4.176.1 at 4759a83; relay 0.222.0 at 5b89c40; bridge 2.212.0 at 942d66f; axona-chat 0.126.0 at af4b168; axona-share 0.79.0 at 31c1488; axona-portal 0.56.0 at f1e3fe6; dht-sim 0.162.0 at a25fd45. NOT reviewed by the council before release: the change is one export line, two error strings and five comments, found by an audit of the programmer guide the same night.**
+
+Could an application import the message helpers the way the library's own header said? No. `std/index.js` listed `message` among its modules and re-exported the other four. `import { makeMessage } from '@axona/protocol/std'` failed. The publish-size error told its reader to import `@axona/protocol/std/chunk`, a path the package's exports map does not resolve; only `…/std/chunk.js` does.
+
+What changed:
+
+- `@axona/protocol/std` now exports `makeMessage`, `readMessage`, `readSender` and `MESSAGE_FORMAT`.
+- Every `@axona/protocol/std/<module>` the kernel names, in error text and in comments, ends in `.js`.
+
+Nothing else. No wire frame, no handler, no default. A 4.176.0 node and a 4.176.1 node differ in the version string they print.
+
+Tested: `test/smoke_std_message.mjs` gained six checks, five of them red on 4.176.0. One of them resolves every std specifier named anywhere in `src/` and `std/`, so a bad path in a future error message fails the suite. Kernel `npm test` 371 of 371 (05:47Z to 05:53Z). Relay, bridge, chat (227) and portal tests passed on the new pin.
+
+Where it runs, each read back on 2026-12-28. Testnet bridges B1 and B2 serve 2.212.0 / 4.176.1 from 05:58Z. Both production bridges answer ok on 2.212.0 / 4.176.1 at 06:00Z through their public names; the token-gated fields of `/healthz` were not read. Relays, 48 of 48 on 4.176.1 by the fleet collector at 06:08Z: axona-linux 5 (06:01Z to 06:02Z), axona-win 20 alone (`RESULT=OK`, status `kernels=[20x4.176.1]`), the four droplets 3 + 2 + 2 + 2, air 6, m1 8, in that order so that the hosts rooting the standing topics rolled last. After the roll each standing topic had one root among readable relays with its cache carried over, and no topic had two roots among 31 rooted. The droplets' running kernel is INFERRED from the roll's gate; their status row reads "kernel unknown". axona.chat serves the bundle built locally (`index-DGuPqQFJ.js`); axona-share serves five `?v=4.176.1` and `APP_VERSION` 0.79.0; the simulator's legend reads 0.162.0. `ops/release.sh check 4.176.1` printed COMPLETE at 06:12Z.
+
+Not done: the council seats have not reloaded and run the kernel they started with. Howard has not been told. The cold-reader scripts the procedure names before and after a roll were not run, by David's standing choice; roots were read from the fleet collector.
+
+---
+
 ## kernel 4.175.0 → 4.176.0, relay 0.221.0, bridge 2.211.0 — a node may leave on purpose, and four smaller things about who owes what (2026-12-28)
 
 **Released on David's word ("Let's do a full release"), with the four pieces chosen by him from a list that stated each one's caveat. Tag v4.176.0 at 0e14515; relay 0.221.0 at fecabb7; bridge 2.211.0 at 3b10efc; axona-chat 0.125.0 at 67af23d; axona-share 0.78.0 at 0407a2b; axona-portal 0.55.0 at 928cd25; dht-sim 0.161.0 at 2f1143a. Each piece was reviewed alone on 4.175.0 by Aster and Orion; both cleared the merged tree after the tag. `ops/release.sh check 4.176.0` printed INCOMPLETE with 10 rows at 02:37:01Z, before the first step, and COMPLETE at 03:15:26Z. THE PROMOTION IS PARTIAL: five relays on one host were not rolled. See the end.**
