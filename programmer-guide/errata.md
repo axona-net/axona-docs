@@ -1,207 +1,164 @@
-# Errata — corrections to the Axona developer documentation
+# Errata: corrections to the Axona developer documentation
 
-**Covers:** the programmer-guide set (Programmer Guide, API Reference, Quick Start,
-Services Guide, AI Reference, AI Grounding) at **v4.48.0**, against kernel
-**4.49.0** as deployed on testnet and production.
+**Covers:** the programmer-guide set at **v4.176.1** (Programmer Guide, API
+Reference, Quick Start, Services Guide, AI Reference, AI Grounding, Message
+Convention), against kernel **4.176.1**.
 
-**Last updated:** 2026-07-29
+**Last updated:** 2026-12-28
 
 ---
 
 ## Why this file exists
 
-The developer docs render to PDF (Pipeline A: markdown → pandoc → tectonic) and are
-linked from the website. Correcting a sentence therefore used to mean re-rendering
-five PDFs, archiving the priors to `history/`, relinking the README, and touching
-the site — a disproportionate amount of machinery for a two-line fix, and enough
-friction that small known-wrong statements tend to sit uncorrected.
+What do you do with a sentence that is wrong in a rendered, versioned document?
+The developer docs render to PDF and are linked from the website, so fixing one
+sentence used to mean a re-render, an archive, a relink and a site change. Small
+known-wrong statements sat uncorrected.
 
-This file is the release valve. It is **markdown only, never rendered** (Pipeline D),
-so it can be corrected in one commit with no build step and no website change.
+This file is markdown only and is never rendered. It can be corrected in one
+commit.
 
-**It is normative.** Where this file and a rendered document disagree, **this file is
-correct.** The rendered documents carry a version; this file carries a date.
+**It is normative.** Where this file and a versioned document disagree, **this
+file is correct.** The documents carry a version. This file carries a date.
 
-**Entries are not permanent.** At the next substantive documentation cycle, every
-open entry here is folded into the source markdown, the PDFs are re-rendered, and the
-entry is marked integrated with the version that absorbed it. This file is a queue,
-not an archive — see *Retiring an entry* at the bottom.
+**It is a queue, not an archive.** At each documentation cycle the open entries
+are folded into the source documents and marked with the version that absorbed
+them.
 
 ---
 
-## E-1 — The rendered documents do not yet point here
+## Status at v4.176.1
 
-**Status:** OPEN · applies to all six programmer-guide documents
-**Raised:** 2026-07-29
+Four entries were open against the v4.48.0 set. Each was checked against the
+4.176.1 source before it was folded. All four are still true of the code.
 
-This is the bootstrap problem, and it is listed first because it is the one entry a
-reader cannot discover by reading the documents.
+The v4.176.1 cycle rewrote all six documents and folded all four entries into
+each document they applied to. Each fold was read back in the document.
 
-None of the six rendered documents currently mentions this errata file. A developer
-holding `Axona-API-Reference-v4.48.0.pdf` has no way to learn that corrections to it
-exist. Until the next render, discovery depends entirely on the
-`axona-docs/README.md` link and on whoever hands the document over saying so.
+| Entry | Folded into | Still open for |
+|---|---|---|
+| E-1 documents do not point here | All six documents: a Corrections block near the top of each | none |
+| E-2 `host()` is not persisted | Programmer Guide (the `host()` recipe, the errors chapter); API Reference (`host()` entry); AI Reference (hosting section). The Services Guide no longer says "durable roots": it says a relay calls `host()` at every start | none |
+| E-3 `PERSIST_UNSUPPORTED_NAMESPACE` missing | Programmer Guide (errors chapter); API Reference (error table, with the not-retryable note) | none |
+| E-4 "unchanged API" claims | Programmer Guide (appendix), Quick Start. The API Reference, Services Guide, AI Grounding and AI Reference were searched for "unchanged" and "since 4.27": no such claim remains | none |
 
-**What the next render must add** — a short block near the top of each of the six
-source documents, before the first section:
-
-> **Corrections.** This document is versioned and rendered; corrections between
-> renders are collected in
-> [`programmer-guide/errata.md`](https://github.com/axona-net/axona-docs/blob/main/programmer-guide/errata.md).
-> Where the errata and this document disagree, the errata is correct. Check it before
-> relying on anything here.
-
-Wording it as *"check it before relying on anything here"* rather than *"see also"*
-is deliberate: a reader who treats the errata as optional supplementary reading
-defeats the purpose.
-
-**Until then**, this file is reachable from `axona-docs/README.md`, which is
-markdown and needed no render — so the link is live today even though the PDFs are
-not yet aware of it.
+No new errata have been raised against the v4.176.1 set.
 
 ---
 
-## E-2 — `host()` is in-memory intent, not persisted state
+## E-1: the documents do not point here
 
-**Status:** OPEN · `Axona-Services-Guide-v4.48.0` (the layer diagram, ~line 58);
-also implied wherever `host()` is described as conferring durability
-**Raised:** 2026-07-29 · **Severity:** a developer can build on this and be wrong
+**Status:** INTEGRATED in v4.176.1, 2026-12-28 · raised 2026-07-29
 
-The Services Guide's layer diagram reads:
+None of the v4.48.0 documents mentioned this file. A developer holding a
+rendered PDF had no way to learn that corrections existed.
 
-```
-|  - host()  keyspace / topics  -> durable roots|
-```
+**Integrated:** the Programmer Guide and the Quick Start now open with:
 
-**"durable roots" invites the wrong conclusion.** A reader reasonably takes it to
-mean the set of topics a node hosts is persisted state that returns after a restart.
-It is not, and never has been. From the kernel's own account of the v4.49.0 fix:
+> **Corrections.** Corrections made between releases of this document are
+> collected in [errata.md](errata.md). Where the errata and this document
+> disagree, the errata is correct.
 
-> `hosting` is marked dirty at four sites and has never had a writer — so
-> `host()`/`unhost()` intent was silently discarded on every flush since the feature
-> shipped
-
-v4.49.0 did **not** make hosting durable. It made the discard *loud*: an attempt to
-persist a namespace with no writer now throws `PERSIST_UNSUPPORTED_NAMESPACE`
-(see E-3) instead of returning quietly and consuming the dirty flag. Before 4.49.0
-the write silently "succeeded" without writing a byte.
-
-**What is actually true, at 4.49.0:**
-
-- `host()` and `unhost()` take effect immediately and behave as documented **for the
-  lifetime of the process**. Hosting is real: the node stores and serves the topic
-  without subscribing to it.
-- The hosted set is **not** written to the persistence adapter. **A restarted node
-  hosts nothing until something calls `host()` again.** A service that relies on
-  hosting must re-establish it on every start — from its own configuration, not from
-  recovered peer state.
-- "Durable" in the diagram is true only in the network sense: a hosted topic's
-  *history* is durably held **while some node holds it**. It says nothing about that
-  node's own restart.
-
-**Whether hosting *should* persist is an open design decision**, not an oversight to
-be patched — it belongs to M7, the single versioned state codec, in the architecture
-health scorecard's §6 plan. Do not add a writer for it ahead of that decision.
-
-**What the next render must change:** replace `-> durable roots` with wording that
-does not imply persistence, and add an explicit sentence to the `host()` reference
-stating that the hosted set does not survive a restart and must be re-established
-by the caller.
-
-**Not affected:** the Services Guide's bridge-directory passage (~line 553), which
-says the bridge `host()`s the directory topic *"so the entry survives"*. That is
-correct as written — it is a claim about the entry surviving in the network, not
-about the bridge's own restart.
+**Also integrated:** the same block now opens the API Reference, the Services Guide, the AI Grounding and the AI Reference.
 
 ---
 
-## E-3 — `PERSIST_UNSUPPORTED_NAMESPACE` is missing from the error taxonomy
+## E-2: `host()` is in-memory intent, not persisted state
 
-**Status:** OPEN · `Axona-API-Reference-v4.48.0` (error-class table, ~line 1296)
-**Raised:** 2026-07-29 · **Severity:** incomplete, not incorrect
+**Status:** INTEGRATED in v4.176.1, 2026-12-28 · raised 2026-07-29
+**Severity:** a developer can build on this and be wrong
 
-Kernel 4.49.0 adds `ErrorCodes.PERSIST_UNSUPPORTED_NAMESPACE`. The API Reference's
-error table, written at 4.48.0, does not list it.
+The Services Guide's layer diagram reads `host() keyspace / topics -> durable
+roots`. A reader takes "durable" to mean the hosted set returns after a restart.
+It does not.
 
-The reference is **not wrong** — it enumerates codes per error class and then says
-"The full taxonomy is in `ErrorCodes`" with a live import, so it points at the export
-as the authority rather than claiming to be exhaustive. But a developer scanning the
-table will not see this code.
+**True at 4.176.1** (`src/dht/AxonaPeer.js`, `host()` and `_writeNamespace`):
 
-**What it means.** A namespace was marked durable while nothing exists to serialize
-it. This is a **programming error, not a runtime one**, and it is deliberately **not
-retryable** — retrying cannot conjure a writer. The kernel's flush loop switches on
-exactly that distinction: this code is logged once at error level and dropped, while
-any other persistence failure is warned and re-queued.
+- `host()` and `unhost()` take effect at once and hold for the lifetime of the
+  process.
+- The hosted set is NOT written to the persistence adapter. `host()` marks a
+  `hosting` namespace dirty and no writer exists for it. **A restarted node
+  hosts nothing until something calls `host()` again.**
+- On a peer built with a persistence adapter, the next flush after a `host()` call
+  logs `persist-namespace-unsupported` at error level (see E-3).
+- Whether hosting *should* persist is an open design decision. Do not add a
+  writer ahead of it.
 
-**What a developer should do with it.** Nothing, in normal use — it indicates a
-defect in the persistence wiring rather than a condition to handle. If you see it,
-the namespace named in the message is being marked dirty by code that has no
-corresponding writer. Do not catch and ignore it; that restores exactly the silence
-4.49.0 removed.
+Since this entry was raised, `host(topic)` has also gained an address rule: it
+throws `ROLE_OUT_OF_REGION` or `HOST_NOT_IN_NEIGHBOURHOOD` unless the node's
+address is near the topic. That is in the Programmer Guide and is not part of
+this erratum.
 
-**What the next render must add:** a row in the error-class table under `AxonaError`,
-with the not-retryable note.
+**Integrated:** the Programmer Guide says the hosted set lives in memory and a
+restarted node hosts nothing.
+
+**Also integrated:** the API Reference's `host()` entry and the AI Reference's hosting section say the hosted set does not survive a restart. The Services Guide has no "durable roots" wording, says a relay calls `host()` at every start, and says the bridge does not host the directory topic.
 
 ---
 
-## E-4 — the v4.48.0 documents predate `connect()` being the single entry point
+## E-3: `PERSIST_UNSUPPORTED_NAMESPACE` is missing from the error taxonomy
 
-**Status:** OPEN · all six programmer-guide documents · **Raised:** 2026-07-29
-**Severity:** the documents are correct but describe more work than is now needed
+**Status:** INTEGRATED in v4.176.1, 2026-12-28 · raised 2026-07-29
+**Severity:** incomplete, not incorrect
 
-`connect()` was first **exported** at kernel **v4.40.0** (verified: absent from
-`src/index.js` at v4.39.1, present at v4.40.0). The v4.48.0 documents were written
-after it existed, so they are not wrong — but this entry pins the fact, because two
-neighbouring claims kept being restated loosely and one of them was briefly published
-in error.
+Kernel 4.49.0 added `ErrorCodes.PERSIST_UNSUPPORTED_NAMESPACE`. The v4.48.0 API
+Reference did not list it.
 
-**What is verified, and what is not:**
+**True at 4.176.1:** a namespace was marked durable and nothing serializes it.
+This is a programming fault and is NOT retryable. The flush loop logs it once at
+error level, as `persist-namespace-unsupported`, and drops it; any other
+persistence failure is warned and queued again. An application does not catch
+this code: it sees it in the log. Do not filter it out.
 
-- Between **v4.38.0 and v4.49.0** the public export surface changed in exactly one
-  way: `export { connect }` was added. `AxonaPeer`'s public method names are
-  **identical** across that range.
-- Between **v4.48.0 and v4.49.0** the export surface is **byte-identical**, and the
-  only developer-visible addition is the error code in E-3.
-- The claim "the application API is unchanged since 4.27.1" — which appeared in
-  `axona-docs/README.md` — is **false as stated** for any range crossing 4.40.0. The
-  API is *additive*: nothing has been removed or had its signature changed, but
-  `connect()` was added. The README now says exactly that. If a rendered document
-  makes the stronger "unchanged" claim anywhere, it is wrong in the same way.
+**Integrated:** the Programmer Guide's errors chapter.
 
-**What the next render must check:** grep the six sources for "unchanged" and
-"since 4.27" and replace any absolute stability claim with the additive form above.
-Do not restate a range without re-deriving it — the export lists are one `git show`
-apart and the temptation to extend the range by editing a number is exactly how the
-README came to be wrong.
+**Also integrated:** the API Reference's error table carries the row with the not-retryable note.
+
+---
+
+## E-4: "the application API is unchanged" is false
+
+**Status:** INTEGRATED in v4.176.1, 2026-12-28 · raised 2026-07-29
+
+The original entry established that `connect()` was first exported at kernel
+4.40.0 (absent from `src/index.js` at v4.39.1, present at v4.40.0; re-checked
+2026-12-28), so any claim that the application API was unchanged across that
+release was false.
+
+At 4.176.1 the stronger statement is needed. The API has not only grown: some
+behaviour has CHANGED. `connect()` throws `MESH_UNREACHABLE` where it used to
+resolve (4.61.0). The publish limit is a 64 KiB frame less 4 KiB, in UTF-8
+bytes (4.169.0). `pub`, `sub` and `pull` throw `REGION_UNPOPULATED` (4.165.0).
+
+**Integrated:** the Programmer Guide no longer says v4 changed nothing in the
+app API. Its appendix lists the changes by version.
+
+**Also integrated:** the other four documents were searched for "unchanged" and "since 4.27"; no such claim remains.
 
 ---
 
 ## Conventions
 
-**Entry IDs** are `E-<n>`, assigned in order and never reused, so an entry can be
-cited in a commit or a chat message and still resolve after others are retired.
+**Entry IDs** are `E-<n>`, assigned in order and never reused.
 
-**Every entry states:** status, which document and roughly where, the date raised,
-what is currently wrong or missing, what is actually true, and **what the next render
-must change**. That last line is what makes integration mechanical rather than a
-re-investigation.
+**Every entry states:** its status, which document, the date raised, what is
+wrong, what is true, and what the next cycle must change.
 
-**Severity is stated in words, not a scale.** "A developer can build on this and be
-wrong" and "incomplete, not incorrect" carry more information than High/Medium.
+**Severity is stated in words.** "A developer can build on this and be wrong"
+carries more than High or Medium.
 
 ### Retiring an entry
 
-At a substantive docs cycle:
+At a documentation cycle:
 
-1. Fold each OPEN entry into the source markdown for the documents it names.
-2. Re-render (Pipeline A), `git mv` the prior top-level PDFs into
-   `history/programmer-guide/`, relink `axona-docs/README.md`.
-3. Change the entry's status to
-   `INTEGRATED in v<kernel> — <date>` and **keep the entry**, collapsed, under a
-   *Retired* heading. Deleting it destroys the record of what was wrong and for how
-   long, which is the part worth keeping.
-4. Update the *Covers* line at the top of this file to the new document version.
+1. Fold each OPEN entry into the source markdown of the documents it names.
+2. Re-render, move the prior PDFs into `history/programmer-guide/`, and relink
+   `axona-docs/README.md`.
+3. Change the entry's status to `INTEGRATED in v<kernel>, <date>` and **keep the
+   entry**. Deleting it destroys the record of what was wrong and for how long.
+   An entry that only some documents have absorbed is `PARTLY INTEGRATED` and
+   names the documents still open.
+4. Update the *Covers* line at the top of this file.
 
-An entry that has been open across more than one docs cycle is a signal in itself —
-either the fix is harder than the entry admits, or the cycle is skipping it.
+An entry open across more than one cycle is a signal. Either the fix is harder
+than the entry admits, or the cycle is skipping it.

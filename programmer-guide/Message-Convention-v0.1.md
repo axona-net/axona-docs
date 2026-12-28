@@ -1,98 +1,99 @@
-# Axona Message Convention — `std/message` (v0.1)
+# Axona Message Convention: `std/message.js` (v0.1)
 
-**Status:** standard. Every application built on the Axona protocol API publishes
-and renders pub/sub message bodies through `@axona/protocol/std/message`. Shipped
-in kernel **v4.2.0**.
+*(checked against kernel 4.176.1)*
+
+How does one Axona app render a message another app published? Both use the
+same three helpers.
+
+The fuller treatment, with the other four standard-library modules, is the
+chapter "The standard library" in the
+[Programmer Guide](Axona-Programmer-Guide-v4.176.1.md). This page is the short
+form.
 
 ## Why a convention
 
-`peer.pub(topic, body, { signWith })` accepts **any** JSON-serialisable `body`, and
-`peer.sub(topic, env => …)` hands it back verbatim as `env.message`. That is the
-right amount of freedom for the kernel — and the wrong amount for **interop**. If
-each app invents its own body shape, one app renders another's message as
-`[object Object]`, or crashes string-parsing an object it didn't expect.
+`peer.pub(topic, body, { signWith })` accepts any JSON-serializable `body`, and
+`peer.sub` hands it back untouched as `env.message`. If each app invents its
+own body, one app renders another's message as `[object Object]`. On testnet,
+one app published an object `{ text, node }`, a second published a string
+`"Name: Body"`, and a third displayed the raw object. The messages crossed the
+mesh and nobody could read them.
 
-This is not hypothetical: on testnet, `axona-minimal` published an object
-`{ text, node }`, the demo published a string `"Name: Body"`, and `axona-peer`
-rendered the raw object — so messages crossed the mesh fine but displayed as
-`[object Object]` (peer) or not at all (demo). One shared convention fixes it.
-
-## The convention
-
-**Publish** with `makeMessage`; **render** with `readMessage`; label the sender
-with `readSender`.
+## Import
 
 ```js
-import { makeMessage, readMessage, readSender } from '@axona/protocol/std/message';
+import { makeMessage, readMessage, readSender } from '@axona/protocol/std';             // kernel 4.176.1 and later
+import { makeMessage, readMessage, readSender } from '@axona/protocol/std/message.js';  // kernel 4.2.0 and later
+```
 
+The per-module path needs the `.js`. `@axona/protocol/std/message` does NOT
+resolve. Before kernel 4.176.1 the `@axona/protocol/std` index did not export
+these three, and only the second line worked.
+
+## Use
+
+```js
 // publish
-await peer.pub(topic, makeMessage('hello, world', { /* optional app extras */ }),
-               { signWith: author });
+await peer.pub(topic, makeMessage('hello, world'), { signWith: author });
 
 // render
-peer.sub(topic, (env) => {
-  const text   = readMessage(env.message);   // always a string, never "[object Object]"
-  const sender = readSender(env);            // authenticated short id (or a body hint)
+await peer.sub(topic, (env) => {
+  if (env.deleted || env.terminated) return;   // rows with no message
+  const text   = readMessage(env.message);     // a string
+  const sender = readSender(env);              // 8 hex characters of the verified signer
   show(sender, text);
 });
 ```
 
-### Canonical body shape
+## What it produces
 
 ```
-{ v: 1, text: <string>, ...appExtras }
+{ v: 1, text: <string>, ...extra }
 ```
 
-- **`text`** — the human-readable body; the one field every app displays.
-- **`v`** — format marker for forward-compatibility.
-- **app extras** — any app-specific fields (e.g. `node` for a region hint, `name`
-  for a chosen display name). Other apps ignore fields they don't know.
-- The **sender is not in the body** — it is the envelope's authenticated
-  `signerPubkey` (`readSender(env)`). Don't encode identity into `text`.
+`makeMessage(text, extra = {})` returns exactly
+`{ v: 1, text: String(text ?? ''), ...extra }`.
 
-### `readMessage` is tolerant (Postel's law)
+- **It validates nothing.** No size check, no type check on the extras.
+- **`extra` is spread last.** An `extra` that contains `text` or `v` overwrites
+  them: `makeMessage('hi', { text: 'bye' })` is `{ v: 1, text: 'bye' }`. Never
+  spread untrusted input into `extra`.
+- **The sender is not in the body.** It is the envelope's verified
+  `signerPubkey`.
 
-It accepts the canonical object, a bare string, a `{ message }` object, or any
-other object (shown as JSON) — so legacy publishers and third-party apps still
-display, never as `[object Object]`. New code should still **publish**
-`makeMessage(...)`; tolerance is for reading what others sent.
+## What it accepts
 
-## API
+`readMessage(body)` **returns a string**, for any input:
 
-| Function | Purpose |
+| `body` | Returns |
 |---|---|
-| `makeMessage(text, extra = {})` | Build the canonical body `{ v, text, ...extra }`. |
-| `readMessage(body)` | Extract display text from any received `env.message`. Always returns a string. |
-| `readSender(env, len = 8)` | Short sender label: authenticated `signerPubkey`, else a body `node`/`from` hint, else `(unknown)`. |
-| `MESSAGE_FORMAT` | Current body format version (`1`). |
+| `{ text: 'a', … }` | `'a'` |
+| `'a'` | `'a'` |
+| `{ message: 'a' }` | `'a'` |
+| `null` or `undefined` | `''` |
+| any other object | its JSON |
+| a number or boolean | `String(body)` |
 
-## Scope — two complementary `std` conventions
+It does not return an object. `const { text } = readMessage(m)` is `undefined`.
 
-An app picks the `std` convention that matches its **payload**, and uses it the same
-way every other app does:
+`readSender(env, len = 8)` returns the first `len` hex characters of
+`env.signerPubkey`. On an unsigned message it falls back to a `node` or `from`
+string inside the body, which the publisher typed and nobody verified, and then
+to `'(unknown)'`.
 
-| Payload | Convention | Helpers |
-|---|---|---|
-| Human-readable **text** messages | **`std/message`** | `makeMessage` / `readMessage` / `readSender` |
-| **Binary / large** data (files, images, streams) | **`std/chunk`** | `publishChunkedBytes` / `createReassembler` |
+`MESSAGE_FORMAT` is `1`.
 
-`std/chunk` is the binary sibling of `std/message`: it frames a payload as a stream of
-self-describing **object** chunk-messages on a `{ region, name }` topic, signed by the
-publishing author — the same envelope model, just a different body. `axona-share` is
-the reference exemplar — it transfers images via `std/chunk` directly off the raw
-`peer` + `author` + topic descriptor (no per-app JSON-string wrapper). A text app and
-a chunk app therefore never need to parse each other's bodies; they live on different
-topics by construction.
+## Extras in use
 
-What is **not** allowed in either case: a per-app hand-rolled body shape
-(`name + ': ' + msg`, ad-hoc `JSON.stringify`, `textContent = env.message`). That is
-exactly what produced the `[object Object]` interop break above.
+No registry of extras exists. axona-chat sends `handle`, `authorClass` and
+`replyTo`, and renders `md` as Markdown in place of `text` when a message
+carries it. The Programmer Guide's chapter has the table.
 
-## Reference exemplars (all use this convention)
+## Binary data
 
-- `axona-protocol/apps/axona-minimal`
-- `axona-protocol/examples/minimal-pubsub-browser` (the demo)
-- `axona-protocol/examples/minimal-pubsub` (node roundtrip)
-- `axona-peer/src/client.js`
+Files and images do not go through `std/message.js`. They go through
+`std/chunk.js`, on a topic of their own. See the same chapter.
 
-Pinned by `axona-protocol/test/smoke_std_message.mjs` in the kernel test suite.
+## Where it is tested
+
+`test/smoke_std_message.mjs` in the kernel repository.

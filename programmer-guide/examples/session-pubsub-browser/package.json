@@ -1,0 +1,13 @@
+{
+  "name": "axona-session-pubsub-browser",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The smallest browser application on Axona: connect() inside a managed session, one topic, std messages.",
+  "type": "module",
+  "scripts": {
+    "check": "node --check app.js"
+  },
+  "dependencies": {
+    "@axona/protocol": "github:axona-net/axona-protocol#v4.176.1"
+  }
+}

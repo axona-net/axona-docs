@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Axona session pub/sub</title>
+
+  <!-- No build step. The import map points the package's public paths at the
+       copy npm installed beside this file. -->
+  <script type="importmap">
+  {
+    "imports": {
+      "@axona/protocol":            "./node_modules/@axona/protocol/src/index.js",
+      "@axona/protocol/connect.js": "./node_modules/@axona/protocol/src/connect.js",
+      "@axona/protocol/std":        "./node_modules/@axona/protocol/std/index.js",
+      "@axona/protocol/std/":       "./node_modules/@axona/protocol/std/"
+    }
+  }
+  </script>
+
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.45; }
+    h1 { font-size: 1.3rem; margin-bottom: 0.2rem; }
+    #who, #status { color: #666; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+    form { display: flex; gap: 0.5rem; margin: 1rem 0; }
+    #text { flex: 1; padding: 0.4rem; }
+    #messages { list-style: none; padding: 0; min-height: 6rem; }
+    #messages li { padding: 0.15rem 0; border-bottom: 1px solid #eee; }
+    #log { font: 0.75rem ui-monospace, Menlo, monospace; color: #555; max-height: 14rem; overflow: auto; border-top: 1px solid #ddd; padding-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Axona session pub/sub</h1>
+  <div id="who">starting</div>
+  <div id="status">session idle</div>
+
+  <form id="form">
+    <input id="text" autocomplete="off" placeholder="Say something to everyone on this topic">
+    <button type="submit">Publish</button>
+    <button type="button" id="reconnect">Reconnect</button>
+  </form>
+
+  <ul id="messages"></ul>
+  <div id="log"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

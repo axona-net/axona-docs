@@ -1,0 +1,1819 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+  nobib]{tufte-handout}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{color}
+\usepackage{fancyvrb}
+\newcommand{\VerbBar}{|}
+\newcommand{\VERB}{\Verb[commandchars=\\\{\}]}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\}}
+% Add ',fontsize=\small' for more characters per line
+\newenvironment{Shaded}{}{}
+\newcommand{\AlertTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.49,0.56,0.16}{#1}}
+\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\BuiltInTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{#1}}
+\newcommand{\CharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textit{#1}}}
+\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.53,0.00,0.00}{#1}}
+\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.56,0.13,0.00}{#1}}
+\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.73,0.13,0.13}{\textit{#1}}}
+\newcommand{\ErrorTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\ExtensionTok}[1]{#1}
+\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.02,0.16,0.49}{#1}}
+\newcommand{\ImportTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{\textbf{#1}}}
+\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\NormalTok}[1]{#1}
+\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.40,0.40,0.40}{#1}}
+\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{#1}}
+\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.74,0.48,0.00}{#1}}
+\newcommand{\RegionMarkerTok}[1]{#1}
+\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.73,0.40,0.53}{#1}}
+\newcommand{\StringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.10,0.09,0.49}{#1}}
+\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\usepackage{longtable,booktabs,array}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% =====================================================================
+% axona-doc-preamble.tex — shared LaTeX preamble for the programmer-guide
+% quartet (Quick-Start, Programmer Guide, API Reference, Services Guide).
+%
+% These docs are markdown-native; the PDF is built by converting the .md to
+% a tufte-handout .tex with pandoc (-H this file) and compiling with tectonic.
+% See render.sh. Modeled on explainer/Axona-Explainer.tex (the flat-essay
+% original); the tweaks below make tufte-handout work for code/table-heavy
+% reference material.
+% =====================================================================
+
+\definecolor{rust}{RGB}{185,78,54}
+\definecolor{rustsoft}{RGB}{212,168,150}
+\definecolor{inkmuted}{RGB}{102,102,102}
+\usepackage{microtype}
+
+% Explainer-matched page furniture: tufte-handout's letterspaced running
+% heads fail on certain page breaks (the SOUL \MakeTextLowercase issue the
+% explainer works around), so use the same fancyhdr style — no running
+% head, a centered page number in the footer.
+\usepackage{fancyhdr}
+\fancypagestyle{ndhtplain}{%
+  \fancyhf{}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\thepage}%
+}
+
+% Explainer-matched heading-orphan protection: reserve vertical room before
+% each (sub)section heading so a heading never sits alone at a page bottom.
+\usepackage{etoolbox}
+\usepackage{needspace}
+\pretocmd{\section}{\needspace{6\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{4\baselineskip}}{}{}
+
+% XeTeX (tectonic) unicode monospace: renders … → and the box-drawing ASCII
+% diagrams that the default CM/LM mono cannot. Menlo ships with macOS.
+\setmonofont{Menlo}[Scale=0.78]
+
+% tufte-handout ships \subsubsection as an error stub (it wants flat essays).
+% A run-in fallback lets nested reference headings (§4.2, §12.3, …) compile.
+\renewcommand{\subsubsection}[1]{\medskip\par\noindent{\normalsize\bfseries #1}\par\nobreak\smallskip}
+
+% These docs use no margin notes, so reclaim tufte's wide right margin: widen
+% the text block so code blocks and API tables don't overflow it.
+\usepackage{geometry}
+\geometry{left=1in, textwidth=6.1in, marginparsep=0.2in, marginparwidth=0.9in,
+          top=1in, headsep=0.4in}
+
+% Wrap long code lines (cheat-sheet comments run to ~130 chars) with a ↪ marker
+% instead of overflowing. Applies to pandoc's fancyvrb Highlighting/Verbatim.
+\usepackage{fvextra}
+\fvset{breaklines=true, breakanywhere=true}
+
+% A few technical symbols appear in prose / inline code that Latin Modern and
+% Menlo don't cover; map them to math equivalents so they render (rather than
+% dropping to tofu). Only maps chars actually used — leaves → alone (it renders).
+\usepackage{newunicodechar}
+\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{≠}{\ensuremath{\neq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+\newunicodechar{‖}{\ensuremath{\|}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\begin{document}
+
+% Generated by render.sh — the explainer-style title page.
+\thispagestyle{empty}
+\null\vfill
+\begin{center}
+{\fontsize{48}{52}\selectfont \textsc{Axona}\par}
+\vspace{0.6em}
+{\Large\itshape Bridges, Relays, and the Programs You Run\par}
+\vspace{4em}
+{\large David A.~Smith\par}
+{\itshape\small Axona.net\par}
+\vspace{2em}
+{\small The Axona Services Guide \quad v4.176.1 \quad 2026-12-28\par}
+\end{center}
+\vfill
+\null
+\newpage
+\pagestyle{ndhtplain}
+\thispagestyle{ndhtplain}
+\setcounter{page}{1}
+
+\section{Axona Services Guide}\label{axona-services-guide}
+
+\emph{(kernel 4.176.1 · relay 0.222.0 · bridge 2.212.0 · revised
+2026-12-28. Versioned with the protocol it describes. Every setting,
+default and flag below was read from the source at those versions.)}
+
+\begin{quote}
+\textbf{Corrections.} Corrections made between releases of this document
+are collected in \url{errata.md}. Where the errata and this document
+disagree, the errata is correct.
+\end{quote}
+
+What do you run when a topic has to stay answerable after the last
+browser tab closes?
+
+The other programmer-guide documents teach the \textbf{library}: how to
+build your own peer with \texttt{@axona/protocol}. This guide covers the
+\textbf{services}, the programs you run and do not write. They are the
+signaling \textbf{bridge}, the \textbf{relay} with its console, CLI, MCP
+server and desktop app, the \textbf{directory and federation} that tie
+bridges together, and the \textbf{PoW collector}. Read it if you operate
+an Axona deployment, wire an agent into the network, or need nodes that
+stay online.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Protocol kernel}:
+  \href{https://github.com/axona-net/axona-protocol}{@axona/protocol}
+  v4.176.1
+\item
+  \textbf{Wire version}: 4.0 (\texttt{WIRE\_VERSION}); kernel version
+  4.176.1 (\texttt{KERNEL\_VERSION})
+\item
+  \textbf{Networks}: two, and they are SEPARATE. Production is the
+  federated pair \texttt{wss://bridge.axona.net} and
+  \texttt{wss://bridge-west.axona.net}. Testnet is
+  \texttt{wss://testnet.axona.net}. A peer joins one or the other. This
+  guide does not say which kernel a live bridge runs today. Ask the
+  bridge: \texttt{/healthz} returns its bridge version and kernel
+  version (§2).
+\item
+  \textbf{Companion docs}:
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \href{Quick-Start-v4.176.1.md}{Quick Start} ·
+    \href{Axona-Programmer-Guide-v4.176.1.md}{Programmer Guide} ·
+    \href{Axona-API-Reference-v4.176.1.md}{API Reference}: the library.
+  \item
+    \href{Axona-AI-Grounding-v4.176.1.md}{AI Grounding} ·
+    \href{Axona-AI-Reference-v4.176.1.md}{AI Reference}: building with
+    an AI assistant.
+  \item
+    \href{../architecture/Axona-Architecture.tex}{Architecture}: how the
+    bridge and transport work underneath.
+  \end{itemize}
+\end{itemize}
+
+\begin{quote}
+\textbf{Library and services.} A \emph{peer} is what the library gives
+you: a node identity, a transport and a pub/sub manager, inside a
+browser tab, a Node process or an agent. The library is enough to build
+a complete app. The services exist because some jobs outlive one tab.
+The \textbf{bridge} brokers the first WebRTC handshake between two
+strangers. A \textbf{relay} is a node that stays online and takes topic
+roles. The \textbf{CLI, MCP server and desktop app} let shells, agents
+and people without a terminal use the network. None of them is
+privileged. A service is NOT an authority. It is a peer that volunteered
+to stay online.
+\end{quote}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{1. The service map}\label{the-service-map}
+
+\begin{verbatim}
+                      +----------------------------------------------+
+   browser apps  ---> |  BRIDGE   wss://bridge.axona.net (+ west)     |
+                      |  - WebSocket rendezvous (first handshake)     |
+                      |  - TURN credentials (coturn beside it)        |
+   relays / CLI / --->|  - embedded peer: uplink to another bridge,   |
+   MCP / desktop      |    publishes its entry to the DIRECTORY topic |
+                      +-----------------------+----------------------+
+                                              |  (after signaling, peers
+                                              v   talk WebRTC)
+                      +----------------------------------------------+
+                      |  RELAY   "a subset of the bridge"            |
+                      |  a headless peer that joins the mesh and     |
+                      |  host()s its keyspace neighbourhood:         |
+                      |  roots, backups, replay for nearby topics    |
+                      |  entry points: console/TUI . CLI . MCP       |
+                      |  server . desktop app                        |
+                      +----------------------------------------------+
+\end{verbatim}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Service
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Package / entry
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+What it is
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Runs where
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Bridge} & \texttt{axona-bridge} (\texttt{src/server.js}) &
+Signaling rendezvous, TURN credential minting, and an embedded peer that
+federates and advertises itself & A server (systemd, or a Docker
+stack) \\
+\textbf{Relay, console} & \texttt{axona-relay} (\texttt{src/index.js},
+bin \texttt{axona-relay}) & Headless node that hosts its keyspace
+neighbourhood; dashboard or plain log & A machine you keep online \\
+\textbf{Relay, CLI} & \texttt{axona-cli} (\texttt{src/cli.js}) & One
+\texttt{pub}, \texttt{sub} or \texttt{pull} from a shell, then exit &
+Anywhere with Node 20+ \\
+\textbf{Relay, MCP server} & \texttt{axona-mcp} (\texttt{src/mcp.js}) &
+One long-lived peer with a durable AUTHOR key, exposed as agent tools
+over MCP/stdio & Spawned by the agent host \\
+\textbf{Relay, desktop app} & \texttt{axona-relay/desktop} (Electron,
+macOS) & A menu-bar relay with no terminal & A Mac \\
+\textbf{PoW collector} & \texttt{axona-relay/pow-collector.js}
+(\texttt{npm\ run\ collect}) & Subscribes to the PoW-bench results topic
+and archives it & A machine you keep online \\
+\textbf{Directory / federation} & kernel
+\texttt{src/bridgeDirectory.js}, bridge
+\texttt{src/bridge\_directory.js} & A behaviour, not a process: bridges
+advertise, clients rank and fail over & Inside bridges and clients \\
+\end{longtable}
+}
+
+The same \texttt{@axona/protocol} kernel runs in every box above. There
+is no server build. A bridge is a peer that also terminates WebSockets.
+A relay is a peer that also calls \texttt{host()}.
+
+\textbf{No service keeps its node id.} A bridge, a relay, a CLI call and
+an MCP peer each mint a new transport identity on every start, in
+memory, written nowhere. There is no identity file for a node and no
+setting that creates one. What can persist is an AUTHOR key: the MCP
+peer's, and a federated bridge's.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{2. The Bridge}\label{the-bridge}
+
+\subsubsection{What it is}\label{what-it-is}
+
+A \textbf{bridge} is the one piece of fixed infrastructure Axona needs,
+and it is needed at the START of a connection. Two browsers that have
+never met cannot exchange WebRTC offer and answer on their own. They
+need a rendezvous both can reach. The bridge is that rendezvous. It does
+three jobs:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{WebSocket signaling.} It relays the offer, answer and ICE
+  candidates between two peers until their WebRTC data channel is open.
+  After that the two peers talk directly.
+\item
+  \textbf{TURN credentials.} A \textbf{coturn} server runs beside the
+  bridge. The bridge mints short-lived TURN credentials from a shared
+  secret (\texttt{TURN\_AUTH\_SECRET}) and hands the TURN URLs
+  (\texttt{TURN\_URLS}) to clients, so NAT pairs that cannot connect
+  directly can relay through coturn.
+\item
+  \textbf{An embedded peer.} The bridge process also joins the network
+  as a node. With the directory on and a public URL set, that peer
+  uplinks to another bridge (§5) and publishes this bridge's entry to
+  the directory topic.
+\end{enumerate}
+
+Once a client is meshed the bridge lets it go. A bridge holds up to
+\texttt{BRIDGE\_MAX\_PEERS} admitted sockets (default 32); above that it
+closes the sockets of peers that report a working mesh, with close code
+\textbf{4200}. Those peers keep their WebRTC channels. A relay log line
+reading \texttt{state=graduated} is this, and it is healthy.
+
+\begin{quote}
+A bridge cannot forge a publish: every envelope is signed by its author.
+Any number of independent bridges can coexist; clients rank them and
+fail over between them (§5).
+\end{quote}
+
+\subsubsection{Running one}\label{running-one}
+
+The \texttt{axona-bridge} repository ships two paths. Both are written
+up in \textbf{\texttt{axona-bridge/deploy/INSTALL.md}}, which is the
+operator manual.
+
+\textbf{Path A, the installer.} On a fresh Ubuntu or Debian host it
+installs the bridge as a systemd service, nginx with a Let's Encrypt
+certificate, and coturn:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{curl} \AttributeTok{{-}fsSL}\NormalTok{ https://raw.githubusercontent.com/axona{-}net/axona{-}bridge/main/deploy/install.sh }\DataTypeTok{\textbackslash{}}
+  \KeywordTok{|} \FunctionTok{sudo}\NormalTok{ BRIDGE\_DOMAIN=bridge.example.net LETSENCRYPT\_EMAIL=you@example.net bash}
+\end{Highlighting}
+\end{Shaded}
+
+Read the script before you pipe it to a root shell. It writes the
+bridge's settings to \texttt{/etc/axona-bridge.env} and checks out the
+code to \texttt{/opt/axona-bridge} (override with
+\texttt{INSTALL\_DIR}).
+
+\textbf{Path B, Docker Compose.} The stack is the bridge, \textbf{Caddy}
+for automatic TLS, and coturn:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\FunctionTok{cp}\NormalTok{ .env.docker.example .env      }\CommentTok{\# set DOMAIN, PUBLIC\_IP, TURN\_AUTH\_SECRET}
+\ExtensionTok{docker}\NormalTok{ compose up }\AttributeTok{{-}d} \AttributeTok{{-}{-}build}
+\ExtensionTok{curl}\NormalTok{ https://bridge.example.net/healthz}
+\CommentTok{\# → \{"status":"ok","version":"2.212.0","kernelVersion":"4.176.1"\}}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{DOMAIN} and \texttt{PUBLIC\_IP} are read by the Compose file,
+for Caddy and coturn. The bridge process itself does not read them.
+
+A bridge started with \texttt{npm\ start} and no settings is local. It
+has no \texttt{BRIDGE\_PUBLIC\_URL}, so it advertises nothing and dials
+no other bridge. \texttt{BRIDGE\_UPSTREAMS} alone does not change that;
+it is dialled without a public URL only when
+\texttt{BRIDGE\_UPSTREAMS\_ONLY=on}.
+
+\subsubsection{Configuration}\label{configuration}
+
+Bridge settings are environment variables:
+\texttt{/etc/axona-bridge.env} under systemd, or the Compose
+\texttt{.env}. Most are resolved in \texttt{src/config.js}, which also
+accepts them as arguments when the bridge is embedded in another
+program. These are the ones an operator sets or reads.
+\texttt{axona-bridge/README.md} has the longer table, including the
+graduation, nursery and mesh pool tuning left out here.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Var
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Default
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Meaning
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{PORT} & \texttt{8080} & TCP port \\
+\texttt{HOST} & \texttt{0.0.0.0} & Bind address. The installer writes
+\texttt{127.0.0.1}, so the reverse proxy on the same host is the only
+way in \\
+\texttt{HEALTHZ\_TOKEN} & unset & Gates the full \texttt{/healthz} body
+and \texttt{/diag}. Unset means neither is available \\
+\texttt{LOG\_LEVEL} & \texttt{info} & \texttt{debug} adds every ping and
+signal relay \\
+\texttt{REQUIRED\_WIRE\_MAJOR} & \texttt{4} & A \texttt{client-hello} on
+another wire major is closed with 4426 \\
+\texttt{MIN\_KERNEL\_VERSION} & \texttt{3.15.0} & Floor on a hello's
+\texttt{version} when its major is below 3; below it, close 4426 \\
+\texttt{MIN\_PEER\_VERSION} & \texttt{1.1.0} & Floor on every hello's
+\texttt{version}, whatever its major \\
+\texttt{MIN\_PEER\_APP\_VERSION} & \texttt{3.15.0} & Floor on a hello's
+\texttt{version} when its major is 3 or higher; below it, close 4426 \\
+\texttt{STRICT\_MIN\_KERNEL} & unset & When set, close 4426 on any hello
+whose \texttt{kernelVersion} is missing or below it \\
+\texttt{HELLO\_TIMEOUT\_MS} & \texttt{5000} & How long a new socket has
+to send its authenticated hello \\
+\texttt{IDLE\_TIMEOUT\_MS} / \texttt{IDLE\_CHECK\_INTERVAL\_MS} &
+\texttt{15000} / \texttt{5000} & A socket silent this long is
+terminated; how often the sweep runs \\
+\texttt{FLEET\_ALLOWLIST} & unset & Comma-separated node ids. When set,
+only those identities are admitted. Unset admits all \\
+\texttt{TURN\_AUTH\_SECRET} & unset & Shared with coturn's
+\texttt{static-auth-secret}. Unset means no TURN credentials are
+minted \\
+\texttt{TURN\_URLS} & \texttt{turn:turn.axona.net:3478} &
+Comma-separated TURN URLs handed to clients. The directory entry carries
+them only when the variable is set, never the default. Set your own, and
+list only what is served \\
+\texttt{BRIDGE\_MAX\_PEERS} & \texttt{32} & Admitted sockets held before
+graduation (close 4200) begins \\
+\texttt{BRIDGE\_NURSERY} & \texttt{on} & Hand a newcomer a bounded set
+of \texttt{BRIDGE\_ANCHOR\_K} (default 8) anchors, not the whole peer
+list. \texttt{off} also disables graduation \\
+\texttt{BRIDGE\_DIRECTORY} & \texttt{on} & \texttt{off} = no directory
+entry and no federation: an isolated network \\
+\texttt{BRIDGE\_PUBLIC\_URL} & unset & The \texttt{wss://} URL this
+bridge advertises. Without it nothing is published and no uplink is
+dialled, whatever \texttt{BRIDGE\_DIRECTORY} says \\
+\texttt{BRIDGE\_DIRECTORY\_MIN\_UPTIME\_MS} & \texttt{300000} & Uptime
+required before the bridge advertises itself (the establishment gate,
+below) \\
+\texttt{BRIDGE\_DIRECTORY\_MIN\_PEERS} & \texttt{3} & Mesh peers
+required before it advertises \\
+\texttt{BRIDGE\_DIRECTORY\_POLL\_MS} & \texttt{15000} & How often a
+bridge that is not yet established rechecks the two gates \\
+\texttt{BRIDGE\_UPSTREAMS} & unset & Comma-separated bridges to uplink
+to, tried first \\
+\texttt{BRIDGE\_UPSTREAMS\_ONLY} & \texttt{off} & \texttt{on} = dial
+only \texttt{BRIDGE\_UPSTREAMS}. If none answers the process exits
+non-zero before it advertises or listens. For a test bridge that must
+never join production \\
+\texttt{STATE\_DIRECTORY} & unset (working directory) & Where
+\texttt{bridges.json} (the bridge book) and \texttt{author.json} (the
+author key) live \\
+\texttt{BRIDGE\_BOOK\_PATH} / \texttt{BRIDGE\_AUTHOR\_PATH} & under
+\texttt{STATE\_DIRECTORY} & Explicit paths for those two files \\
+\texttt{BRIDGE\_LAT} / \texttt{BRIDGE\_LNG} & \texttt{38.0} /
+\texttt{-77.0} & The bridge's location in its directory entry \\
+\texttt{BRIDGE\_REGION\_LABEL} &
+\texttt{bridge\ (\textless{}lat\textgreater{},\ \textless{}lng\textgreater{})}
+& Human label in the directory entry \\
+\texttt{BRIDGE\_REGION} & \texttt{bridge} & \texttt{bridge} mints the
+node id in the system region \texttt{0xFF}. \texttt{geo} mints it from
+\texttt{BRIDGE\_LAT}/\texttt{BRIDGE\_LNG}, a client region. A kernel
+that does not honour the choice makes the bridge refuse to start \\
+\texttt{BRIDGE\_NEVER\_ROOT} & unset = fence ON & \texttt{0} turns the
+fence off. See ``Roots'' below before choosing \\
+\texttt{BRIDGE\_KERNEL\_LOG} & \texttt{off} & \texttt{on} forwards the
+embedded peer's info, warn and error events into the bridge log as
+\texttt{kernel:\textless{}event\textgreater{}} rows \\
+\end{longtable}
+}
+
+The only key a bridge persists is its AUTHOR key, and only when the
+directory is on and \texttt{BRIDGE\_PUBLIC\_URL} is set. Its node id is
+new on every start.
+
+\subsubsection{The establishment gate}\label{the-establishment-gate}
+
+A bridge does NOT advertise itself the moment it starts. It waits until
+it has \texttt{BRIDGE\_DIRECTORY\_MIN\_UPTIME\_MS} of uptime AND
+\texttt{BRIDGE\_DIRECTORY\_MIN\_PEERS} mesh peers. Then it publishes its
+directory entry, and republishes every hour. Every publish rechecks the
+gate, so a bridge whose mesh has emptied defers
+(\texttt{directory:publish-deferred}) until it has peers again.
+
+There are two reasons:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  A bridge that says ``connect to me'' before it can carry traffic is
+  advertising a promise it cannot keep. A launch publish is worth
+  nothing anyway. Nobody is listening to a mesh the bridge has not
+  joined.
+\item
+  At launch a bridge is the ONLY candidate for its own directory topic.
+  Its routing table is empty, so nobody is closer to that address than
+  it is. With the fence on it refuses to root the topic it is
+  publishing. Before kernel 4.48.0 the declined message was routed back
+  to the only node available, itself, without bound. The bridge source
+  records that this took a production bridge down for about 50 minutes
+  on 2026-07-27.
+\end{enumerate}
+
+What you will see in the log while it waits:
+
+\begin{verbatim}
+directory:awaiting-establishment {"upMs":15703,"peers":44,"needUptimeMs":300000,"needPeers":3}
+directory:established           {"upMs":302076,"peers":45,"minUptimeMs":300000,"minPeers":3}
+directory:published             {"url":"wss://bridge.example.net","reason":"established","region":"eagle"}
+\end{verbatim}
+
+A bridge sitting in \texttt{awaiting-establishment} is serving traffic.
+It is not yet listed for other people to bootstrap through.
+
+\subsubsection{Roots}\label{roots}
+
+What should a bridge do when it is the node closest to a topic?
+
+The DEFAULT answer is the bridge fence. With
+\texttt{BRIDGE\_NEVER\_ROOT} unset the embedded peer is built with
+\texttt{neverRoot} on (\texttt{src/bridge\_engine.js}), and the kernel
+refuses every topic role for it. The principle is that a bridge
+transports and introduces and holds no data.
+
+\texttt{BRIDGE\_NEVER\_ROOT=0} turns the fence off, and the bridge then
+takes roles like any other node. The bridge README states that both
+production bridges run with the fence off, and why: a bridge that some
+other node did not dial still appears in that node's neighbour answers,
+can be the closest node to a topic, and with the fence on refuses the
+root, which strands the topic. That is
+\href{https://github.com/axona-net/axona-protocol/issues/69}{axona-protocol\#69}.
+Read ``Roots and BRIDGE\_NEVER\_ROOT'' in
+\texttt{axona-bridge/README.md} before you run a federated bridge on the
+default. The fence is safe on a bridge that never federates
+(\texttt{BRIDGE\_DIRECTORY=off}).
+
+One guard holds either way. The directory publisher does not call
+\texttt{host()}. A bridge never hosts a topic it was not routed to.
+
+\subsubsection{Health and introspection}\label{health-and-introspection}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{GET\ /healthz}, no token:
+  \texttt{\{status,\ version,\ kernelVersion\}}. Always HTTP
+
+  \begin{enumerate}
+  \def\labelenumi{\arabic{enumi}.}
+  \setcounter{enumi}{199}
+  \tightlist
+  \item
+    \texttt{status} is \texttt{ok}, \texttt{degraded} or
+    \texttt{unknown}. \texttt{degraded} means the embedded peer's
+    admission reads saturated at that instant, and the bridge README
+    records a healthy idle bridge reading \texttt{degraded} for part of
+    each minute. Read the token body before acting on it.
+  \end{enumerate}
+\item
+  \texttt{GET\ /healthz} with header
+  \texttt{X-Healthz-Token:\ \textless{}token\textgreater{}}: the
+  operator body. Among its keys: connection counts, the version floors,
+  \texttt{uptimeS}, \texttt{nursery}, \texttt{signals}, \texttt{axona}
+  (the bridge's node id, region label, synaptome size),
+  \texttt{directory} (\texttt{enabled}, \texttt{url}, \texttt{known}),
+  \texttt{uplink}, \texttt{meshDegree}, \texttt{fill},
+  \texttt{admission} and \texttt{loop} (event-loop stall counters). A
+  wrong token gets the short body, not an error.
+\item
+  \texttt{GET\ /diag} with the token: per-connection detail. Without the
+  token it answers 404.
+\end{itemize}
+
+Each bridge has its own token. Keep it out of scripts you publish.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{3. The Relay}\label{the-relay}
+
+\subsubsection{What it is}\label{what-it-is-1}
+
+A \textbf{relay is a subset of the bridge}: the embedded-peer half, with
+no WebSocket server and no TURN. It is the same stack a browser peer
+runs, in Node with the \texttt{node-datachannel} WebRTC binding. You
+keep it online so the network has durable members. Four things follow
+from being online:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  It routes. DHT lookups forward through it.
+\item
+  It relays WebRTC signaling for other peers, so two meshed peers can
+  open a channel with no bridge in the path. \texttt{MESH\_RELAY=0}
+  turns that off.
+\item
+  It \textbf{hosts}. At start a relay calls \texttt{peer.host()} with no
+  topic. That volunteers the node for its own keyspace neighbourhood: it
+  is recruited as a root or a backup for whatever topics land near its
+  id, and it stores and serves their messages without subscribing to
+  them.
+\item
+  It serves metrics for topics it roots. Any root publishes a signed
+  snapshot to the topic's derived \texttt{metricTopic(T)} while a
+  subscriber's metrics lease is fresh. The cadence is 20 s
+  (\texttt{METRICS\_PUB\_MS}) and publishing stops 70 s after the last
+  renewal (\texttt{METRICS\_LEASE\_MS}). The snapshot carries
+  \texttt{current\_count}, \texttt{seq}, \texttt{subscribers},
+  \texttt{bytes} and \texttt{publishes}. A relay has no metrics loop and
+  no metrics setting of its own.
+\end{enumerate}
+
+\subsubsection{Hosting is decided by
+ADDRESS}\label{hosting-is-decided-by-address}
+
+Can you point a relay at a topic and tell it to keep that topic alive?
+Only if the relay is already near it.
+
+\texttt{host(topic)} throws unless the node's address belongs to the
+topic:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\texttt{ROLE\_OUT\_OF\_REGION}} when the node's region is not
+  the topic's region. A topic is hosted only by nodes in its own region.
+  This rule is on by default.
+\item
+  \textbf{\texttt{HOST\_NOT\_IN\_NEIGHBOURHOOD}} when the node knows K
+  other nodes that are all closer to the topic than it is. K is 6 at the
+  kernel's default of two root replicas. A node that knows fewer than K
+  other candidates cannot prove it is excluded, and is allowed.
+\end{itemize}
+
+Owning a topic, publishing to it or caring about it are NOT reasons to
+host it. \texttt{host()} with no topic never throws these: hosting your
+own neighbourhood IS the address rule.
+
+A relay's id is random within its region and new on every start, so you
+cannot place one relay on one topic. What you control is the region and
+the count. To keep a topic's backlog answerable, run relays in the
+topic's region; each one covers the neighbourhood its id lands in.
+\texttt{RELAY\_TOPICS} asks for named topics on top of that, and a
+refusal is logged as
+\texttt{ERR\ host\ \textless{}topic\textgreater{}:\ …} and the relay
+carries on.
+
+\subsubsection{Identity}\label{identity}
+
+A relay has no persistent identity. Every start mints a new keypair and
+a new node id in the configured region, in memory. A restarted relay
+rejoins as a different node in a different neighbourhood. Run it twice
+and you have two unrelated nodes; there is no primary instance and no
+shared file or lock.
+
+\subsubsection{Running one}\label{running-one-1}
+
+Node 20 or later.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\BuiltInTok{cd}\NormalTok{ axona{-}relay}
+\ExtensionTok{npm}\NormalTok{ install        }\CommentTok{\# fetches the node{-}datachannel native binary}
+\ExtensionTok{npm}\NormalTok{ start          }\CommentTok{\# live dashboard on a TTY}
+\ExtensionTok{npm}\NormalTok{ run probe      }\CommentTok{\# plain timestamped log lines (RELAY\_TUI=0), for pipes and services}
+\end{Highlighting}
+\end{Shaded}
+
+The startup banner names what is running:
+
+\begin{verbatim}
+[2026-12-28 14:02:11] axona-relay v0.222.0 [EPHEMERAL] (kernel v4.176.1)
+[2026-12-28 14:02:11] node <66 hex>
+[2026-12-28 14:02:11] region eagle (…)  bridge wss://bridge.axona.net
+\end{verbatim}
+
+In plain mode the relay then prints one status line a second:
+
+\begin{verbatim}
+state=open peers=19 synaptome=19 mesh(open/bound)=15/18 roles=52 subs=0
+\end{verbatim}
+
+\texttt{state} is the bridge socket: \texttt{open}, \texttt{connecting},
+\texttt{stale}, \texttt{disconnected}, \texttt{graduated} (the bridge
+released the socket, §2), \texttt{mesh-only} or
+\texttt{upgrade-required}; \texttt{down} is printed when the transport
+reports none. \texttt{mesh(open/bound)} is WebRTC channels open and
+channels that completed the authenticated handshake. \texttt{roles} is
+topic roles held. \texttt{DEGRADED} at the end of the line means
+channels are open that the handshake has not bound; one such line is a
+transient, a run of them is a fault.
+
+A relay survives a bridge outage. A failed first connect is retried, 20
+s per attempt, with a wait of 2 s times the attempt number, capped at 30
+s. Uncaught errors are logged and the process continues. \texttt{q},
+Ctrl-C and SIGTERM run a graceful leave that hands the relay's roots and
+backups to other nodes.
+
+\subsubsection{Configuration (env)}\label{configuration-env}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Var
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Default
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Meaning
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{RELAY\_NETWORK} & \texttt{prod} & \texttt{prod}
+(\texttt{wss://bridge.axona.net}) or \texttt{testnet}
+(\texttt{wss://testnet.axona.net}) \\
+\texttt{BRIDGE\_URL} & unset & Explicit bridge URL. Overrides
+\texttt{RELAY\_NETWORK} \\
+\texttt{RELAY\_REGION} & unset & \texttt{auto}, a region name
+(\texttt{eagle}), or a code (\texttt{0x89}). Sets the region of the node
+id. An unknown name stops the relay at start. \texttt{auto} makes one
+outbound IP-geolocation request, then falls back to the OS timezone \\
+\texttt{RELAY\_LAT} / \texttt{RELAY\_LNG} & \texttt{37.77} /
+\texttt{-122.42} & Region by coordinate, used when
+\texttt{RELAY\_REGION} is unset. The default is San Francisco, region
+\texttt{grizzly} \\
+\texttt{RELAY\_TUI} & auto (TTY) & \texttt{1} forces the dashboard,
+\texttt{0} forces the plain log \\
+\texttt{RELAY\_HOST\_KEYSPACE} & \texttt{1} & Host this node's keyspace
+neighbourhood. \texttt{0} hosts only \texttt{RELAY\_TOPICS} \\
+\texttt{RELAY\_TOPICS} & unset & Comma-separated topic names to host,
+subject to the address rule above \\
+\texttt{RELAY\_TOPIC\_REGION} & the relay's own region & Region for
+\texttt{RELAY\_TOPICS} \\
+\texttt{RELAY\_WATCHDOG\_MS} & \texttt{30000} & Stall budget for the
+watchdog below. \texttt{0} turns it off. Anything but a non-negative
+integer stops the relay at start \\
+\texttt{RELAY\_DUMP\_DIR} &
+\texttt{\textless{}checkout\textgreater{}/dump-requests} & Directory
+watched for a dump request (below) \\
+\texttt{RELAY\_BRIDGE\_RETURN} & on & \texttt{0} turns off the periodic
+return to a bridge. With it on, a relay goes back to a bridge every
+period, whatever its peer count, which is how a restarted bridge is
+found again \\
+\texttt{RELAY\_BRIDGE\_RETURN\_SEEDS} & unset & Comma-separated
+\texttt{ws://} or \texttt{wss://} addresses of OTHER bridges the return
+may dial. A malformed address stops the relay at start \\
+\texttt{RELAY\_BRIDGE\_RETURN\_PERIOD\_MS} & kernel default & The return
+period. An integer of at least \texttt{10000} \\
+\texttt{RELAY\_BRIDGE\_RETURN\_KEEP} & kernel default & About one relay
+in N keeps the bridge it returned to. \texttt{0} to \texttt{4096};
+\texttt{0} = none \\
+\texttt{MESH\_RELAY} & on & \texttt{0} pins the relay to bridge-only
+signaling \\
+\texttt{RELAY\_STOP\_FILE} / \texttt{RELAY\_STOP\_FRESH} & unset & Set
+by the Windows service wrapper, not by you. Writing the stop file asks
+the relay for a graceful leave \\
+\texttt{RELAY\_PROBE} & \texttt{1} & The probe worker: a request file
+dropped into the probe directory makes this relay measure round-trip
+time to named nodes. \texttt{0} turns it off \\
+\texttt{RELAY\_PROBE\_DIR} / \texttt{RELAY\_PROBE\_POLL\_MS} /
+\texttt{RELAY\_PROBE\_LABEL} &
+\texttt{\textless{}checkout\textgreater{}/probe-requests} /
+\texttt{10000} / unset & Where probe requests are read, how often, and
+the label written into results \\
+\end{longtable}
+}
+
+Bridge precedence: \texttt{BRIDGE\_URL} › \texttt{RELAY\_NETWORK} ›
+\texttt{prod}. Region precedence: \texttt{RELAY\_REGION} ›
+\texttt{RELAY\_LAT}/\texttt{RELAY\_LNG} › the San Francisco default.
+
+The relay also reads a set of arming switches that change mesh behaviour
+and default to off: \texttt{RELAY\_SYNAPTOME\_MAINTAIN},
+\texttt{RELAY\_ADMISSION\_GATE}, \texttt{RELAY\_ATTEMPT\_GUARD},
+\texttt{RELAY\_PRESENCE}, \texttt{RELAY\_SYNAPTOME\_KNEAR},
+\texttt{RELAY\_MESH\_POOLS}, \texttt{RELAY\_LEDGER\_ENFORCE},
+\texttt{AXONA\_FRAME\_REGISTRY} and \texttt{LAT\_TRACE}. They are for
+controlled experiments. A relay refuses to start on a combination that
+is unsafe, and says which. Leave them unset unless you are running such
+an experiment; \texttt{src/relay.js} documents each.
+
+\subsubsection{The stall watchdog}\label{the-stall-watchdog}
+
+What happens to a relay whose event loop stops?
+
+Without a watchdog, nothing. The process keeps its sockets, its service
+state reads Running, and the one thread that could log the problem is
+the one that stopped. So a second thread watches the first
+(\texttt{src/watchdog.js}). The main thread posts a beat every second. A
+worker thread counts the beats it did NOT receive. After 30 missed beats
+in a row, at the default \texttt{RELAY\_WATCHDOG\_MS} of 30000, it
+writes \texttt{event-loop-stalled} to the log, on Windows writes a
+minidump of the process to \texttt{relay-logs/}, and kills the process.
+A loop that recovers after missing at least half the budget is logged as
+\texttt{event-loop-stall-recovered} and lives. The watchdog counts beats
+and reads no wall clock, so a machine that sleeps is not read as a
+stall.
+
+The watchdog turns a frozen relay into a dead one. It does not bring the
+relay back. \textbf{On a host with no supervisor a killed relay stays
+down.}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+How the relay was started
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Restarted after a kill?
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Windows service (\texttt{windows/relayctl.ps1}, below) & YES. The
+wrapper exits non-zero and the service's failure actions restart it
+after 10 s, 30 s, then 60 s \\
+launchd agent (\texttt{deploy/launchd/}, \texttt{KeepAlive}) & YES \\
+systemd unit with \texttt{Restart=always} & YES \\
+\texttt{add-relays.sh}, \texttt{start-fleet.sh}, \texttt{roll-fleet.sh}
+(\texttt{nohup\ node\ …}) & NO \\
+A boot or login job that runs \texttt{add-relays.sh} once & NO. It
+starts relays and exits. It watches nothing \\
+\texttt{scripts/fleet.mjs} & NO. The dashboard shows the slot's state as
+\texttt{exit} plus the code or signal \\
+\end{longtable}
+}
+
+If your relays run under the last three rows, count them on a schedule.
+
+\subsubsection{\texorpdfstring{Reading a relay: \texttt{health-dump} and
+\texttt{peer-dump}}{Reading a relay: health-dump and peer-dump}}\label{reading-a-relay-health-dump-and-peer-dump}
+
+A headless relay listens on no port. To ask it what it holds, ask for a
+dump. It answers with two log lines, in its own log and nowhere else.
+
+There are two ways to ask:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{A request file.} Rewrite \texttt{dump-requests/request} in the
+  checkout. Every relay started from that checkout polls the file's
+  modification time every 2 s and dumps once per change.
+  \texttt{bash\ relay-dump.sh} does this on macOS and Linux and prints
+  what each relay wrote; \texttt{relayctl.ps1\ dump} does it on Windows.
+\item
+  \textbf{SIGUSR1} to one process, where the platform has it, for
+  example
+  \texttt{systemctl\ kill\ -s\ SIGUSR1\ \textless{}unit\textgreater{}}.
+\end{itemize}
+
+Both are read-only.
+
+\texttt{health-dump} carries counts and per-role rows:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Field
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+What it tells you
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{peers}, \texttt{synaptome} & Routing-table size \\
+\texttt{subscriptions} & This node's OWN subscriptions, not subscribers
+seated on it \\
+\texttt{roles}, \texttt{rooted} & Topic roles held, and how many are
+roots \\
+\texttt{rolesComplete} & \texttt{false} = the kernel could not read its
+roles. That is not the same fact as holding none \\
+\texttt{saturated} & The admission verdict: this node is refusing new
+roles \\
+\texttt{helloPressure}, \texttt{servicePressure} & Measured load, each a
+ratio against a deadline. At 1.0 the deadline has been missed \\
+\texttt{tickLagMaxMs}, \texttt{tickStalls}, \texttt{worstObligation},
+\texttt{overdueFrac} & The measurements behind the two pressures \\
+\texttt{degree}, \texttt{ledger}, \texttt{meshAttempts} & The kernel's
+mesh degree report, the channel ledger's counters, and the mesh's
+attempt and reject counters. Each is \texttt{null} when it could not be
+read \\
+\texttt{bridgeReturn} & The periodic bridge return: armed, sessions,
+outcomes \\
+\texttt{seated{[}{]}} & One row per role \\
+\end{longtable}
+}
+
+Each \texttt{seated} row is
+\texttt{\{topic,\ isRoot,\ nature,\ subs,\ kids,\ cache,\ replicaAgeMs,\ backupOf\}}.
+\texttt{topic} is the full topic id. \texttt{nature} separates a root
+from a backup. \texttt{subs} is subscribers seated on this role,
+\texttt{kids} is child relays, \texttt{cache} is messages held.
+\texttt{replicaAgeMs} is how long ago this node last recorded a replica.
+\texttt{backupOf}, new in kernel 4.176.0, is the full id of the node a
+BACKUP role last took a replica from, and \texttt{null} for any other
+role. It lets you name a topic's root from the relays that back it up.
+
+Read \texttt{subs}, \texttt{cache} and \texttt{nature} together. A
+backup with \texttt{subs:\ 0} and \texttt{cache:\ 0} is an ordinary
+standby. And several relays each reporting ``nothing here'' is several
+local facts. It is NOT proof the topic is empty anywhere else.
+
+\texttt{peer-dump} names this relay and the nodes it holds a channel to:
+\texttt{\{nodeId,\ relay,\ kernel,\ complete,\ count,\ synaptome,\ peers{[}{]},\ unbound\}}.
+Each peer is \texttt{\{id,\ link,\ rttMs,\ state,\ cls,\ openMs\}}.
+\texttt{link} is \texttt{ws} (the bridge socket), \texttt{webrtc} (a
+direct channel), \texttt{turn} (a channel relayed through TURN) or
+\texttt{mesh} (a channel whose path is not yet known). \texttt{unbound}
+counts routing-table entries with no open channel.
+\texttt{complete:\ false} means the list could not be read, which is
+different from an empty list.
+
+A \texttt{peer-dump} line carries node ids. Treat the log that holds it
+accordingly.
+
+\subsubsection{Running a fleet from a
+terminal}\label{running-a-fleet-from-a-terminal}
+
+\texttt{scripts/fleet.mjs} launches several relays as child processes of
+one command. It is pure Node and takes flags, not environment variables:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\FunctionTok{git}\NormalTok{ clone https://github.com/axona{-}net/axona{-}relay.git}
+\BuiltInTok{cd}\NormalTok{ axona{-}relay}
+\ExtensionTok{npm}\NormalTok{ install}
+\ExtensionTok{node}\NormalTok{ scripts/fleet.mjs }\AttributeTok{{-}{-}region}\NormalTok{ grizzly }\AttributeTok{{-}{-}count}\NormalTok{ 10 }\AttributeTok{{-}{-}network}\NormalTok{ testnet}
+\end{Highlighting}
+\end{Shaded}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Flag
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Default
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Meaning
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{-\/-region\ \textless{}name\ or\ code\textgreater{}} &
+\texttt{eagle} & Region every relay in the fleet joins \\
+\texttt{-\/-count\ \textless{}n\textgreater{}} & \texttt{1} & Relay
+processes to launch \\
+\texttt{-\/-network\ \textless{}prod\ or\ testnet\textgreater{}} &
+\texttt{prod} & Which network to bootstrap from \\
+\texttt{-\/-bridge\ \textless{}wss-url\textgreater{}} & unset & Explicit
+bridge URL. Overrides \texttt{-\/-network} \\
+\texttt{-\/-stagger\ \textless{}ms\textgreater{}} & \texttt{600} & Gap
+between launches, so N handshakes do not land on the bridge at once \\
+\texttt{-\/-raw} & off & Stream each relay's log lines in place of the
+dashboard. Also what you get when stdout is not a TTY \\
+\texttt{-\/-heal-delay\ \textless{}ms\textgreater{}} & \texttt{5000} &
+Pause between relays on a rolling stop or restart \\
+\texttt{-\/-leave-timeout\ \textless{}ms\textgreater{}} & \texttt{45000}
+& How long to wait for one relay's graceful leave before a hard kill \\
+\end{longtable}
+}
+
+The dashboard is one table, one row per relay: node, state, peers, mesh,
+roles, subs and recent trouble events. Three keys drive it. \texttt{r}
+restarts the fleet in place, one relay at a time, waiting for each
+replacement to mesh before the next leaves. \texttt{d} writes every
+relay's full latest event lines to a
+\texttt{fleet-events-\textless{}time\textgreater{}.log} file. \texttt{q}
+or Ctrl-C stops the fleet one relay at a time. It is never a mass stop:
+a relay hands its roles to the relays still alive, and a fleet that
+stops all at once has no heirs.
+
+The fleet lives as long as the terminal does, and a relay that dies is
+not respawned.
+
+\subsubsection{Running a fleet in the background (macOS,
+Linux)}\label{running-a-fleet-in-the-background-macos-linux}
+
+Three scripts in the repository manage relays started with
+\texttt{nohup}. Each takes its inputs as environment variables and
+proves each step from the relay's own log, not from an exit code.
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{add-relays.sh} grows a fleet to a target and never touches a
+  running relay:
+  \texttt{TARGET=6\ EXPECT\_KERNEL=4.176.1\ REGION=eagle\ BRIDGE=wss://…\ bash\ add-relays.sh}.
+  \texttt{TARGET} and \texttt{EXPECT\_KERNEL} are required. It refuses
+  if the vendored kernel is not \texttt{EXPECT\_KERNEL}.
+\item
+  \texttt{roll-fleet.sh} replaces a running fleet one slot at a time,
+  starting each replacement and seeing it meshed before the old relay is
+  asked to leave:
+  \texttt{EXPECT=6\ EXPECT\_KERNEL=4.176.1\ BRIDGE=wss://…\ bash\ roll-fleet.sh}.
+  \texttt{EXPECT} must equal the measured count or it refuses.
+\item
+  \texttt{start-fleet.sh} is the cold start. It refuses to run while
+  relays are live.
+\end{itemize}
+
+Pass \texttt{BRIDGE} every time. The scripts do not share a default:
+\texttt{add-relays.sh} defaults to production, \texttt{roll-fleet.sh}
+and \texttt{start-fleet.sh} to testnet.
+
+For one supervised relay there is \texttt{deploy/launchd/} on macOS (a
+LaunchAgent with \texttt{KeepAlive}) and a systemd unit on Linux:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# /etc/systemd/system/axona{-}relay.service}
+\KeywordTok{[Unit]}
+\DataTypeTok{Description}\OtherTok{=}\StringTok{Axona relay}
+\DataTypeTok{After}\OtherTok{=}\StringTok{network{-}online.target}
+\DataTypeTok{Wants}\OtherTok{=}\StringTok{network{-}online.target}
+
+\KeywordTok{[Service]}
+\DataTypeTok{Environment}\OtherTok{=}\StringTok{RELAY\_REGION=eagle}
+\DataTypeTok{Environment}\OtherTok{=}\StringTok{RELAY\_TUI=0}
+\DataTypeTok{ExecStart}\OtherTok{=}\StringTok{/usr/bin/node /opt/axona{-}relay/src/index.js}
+\DataTypeTok{Restart}\OtherTok{=}\StringTok{always}
+
+\KeywordTok{[Install]}
+\DataTypeTok{WantedBy}\OtherTok{=}\StringTok{multi{-}user.target}
+\end{Highlighting}
+\end{Shaded}
+
+One relay is one \texttt{node} process. The watchdog is a thread inside
+it, not a second process.
+
+\subsubsection{Running a fleet on
+Windows}\label{running-a-fleet-on-windows}
+
+On Windows the relays are \textbf{Windows services}, and the ONLY
+controller is \texttt{windows/relayctl.ps1}. The git-bash scripts that
+source \texttt{windows/scm-guard.sh} (\texttt{add-relays.sh},
+\texttt{stop-fleet.sh} and the older \texttt{windows-*.sh} launchers)
+refuse to run on a host where the services exist: they count and kill
+\texttt{node.exe} directly, and the service manager restarts what they
+kill. \texttt{roll-fleet.sh} and \texttt{start-fleet.sh} carry no such
+guard. Do not run them there.
+
+Each relay is one service, \texttt{axona-relay-01} \ldots{}
+\texttt{-NN}, run by a small wrapper (\texttt{windows/relaysvc.cs}) that
+the controller builds on the host with the .NET compiler already there.
+The host's layout is a manifest,
+\texttt{hosts\textbackslash{}\textless{}host\textgreater{}.json}: the
+service count and name prefix, the wrapper and log directories, the
+relay checkout and branch, and the environment each relay gets. Pass
+\texttt{-HostName\ \textless{}host\textgreater{}} to select your
+manifest. The controller reads it and never guesses.
+
+\begin{verbatim}
+powershell -NoProfile -ExecutionPolicy Bypass -File windows\relayctl.ps1 status
+... relayctl.ps1 install                  # build the wrapper, create the services, start nothing
+... relayctl.ps1 roll -Kernel 4.176.1     # pull, install, restart slot by slot behind a gate
+... relayctl.ps1 start -Slot 7
+... relayctl.ps1 stop  -Slot 7
+... relayctl.ps1 dump                     # read-only: health-dump and peer-dump from every relay
+... relayctl.ps1 uninstall                # stop and delete every service
+\end{verbatim}
+
+\texttt{roll} pulls the checkout fast-forward only, runs
+\texttt{npm\ install}, and stops if the vendored kernel is not the
+\texttt{-Kernel} you named or if \texttt{node-datachannel} fails to
+load. It rewrites each service's definition and environment from the
+manifest, then restarts one slot at a time. Each slot must reach a ready
+state line within 90 s (\texttt{-AdvanceCap}) and show the expected
+\texttt{kernel\ v…} banner in its log, or the roll stops there with the
+remaining slots untouched.
+
+A service stop asks first. The wrapper writes the relay's stop file and
+waits up to 30 s for the graceful leave before it terminates the
+process; a system shutdown gets 4 s. A relay that exits on its own, or
+is killed by the watchdog, is restarted by the service's failure
+actions.
+
+Every mutating command takes a host-wide lock and writes a transcript,
+\texttt{relayctl-\textless{}UTC\textgreater{}.out}, in the manifest's
+log directory. Read the result there. Exit code 0 means done and
+verified; 1 means a gate or a check stopped it.
+
+\subsubsection{Updating a relay}\label{updating-a-relay}
+
+The kernel is vendored into the relay checkout under
+\texttt{vendor/axona-protocol/}, so a new release is a pull and a
+restart:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\BuiltInTok{cd}\NormalTok{ axona{-}relay}
+\FunctionTok{git}\NormalTok{ pull                 }\CommentTok{\# the new relay and the kernel it ships}
+\end{Highlighting}
+\end{Shaded}
+
+Then restart by the path that started the relays: \texttt{r} in
+\texttt{fleet.mjs}, \texttt{roll-fleet.sh},
+\texttt{relayctl.ps1\ roll\ -Kernel\ \textless{}x.y.z\textgreater{}}, or
+\texttt{systemctl\ restart\ axona-relay}. Do not stop a whole fleet and
+start it again. The last relays to leave have no live heirs.
+
+Check the banner afterwards. A bridge reports its own kernel at
+\texttt{/healthz}. Keep relays and bridge in step: the bridge only
+graduates clients on kernel \texttt{BRIDGE\_GRADUATION\_MIN\_KERNEL}
+(default 4.35.0) or later, and an older client counts against the
+bridge's cap and is never released.
+
+\emph{(Maintainers who vendor from a local kernel checkout run
+\texttt{npm\ run\ sync:protocol}.)}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{4. Relay front-ends}\label{relay-front-ends}
+
+The relay's stack is assembled in one place, \texttt{src/relay.js}. The
+\textbf{CLI} builds a throwaway peer on it for one operation. The
+\textbf{MCP server} holds one long-lived peer
+(\texttt{src/mcp-session.js}, on \texttt{src/ops.js}). The
+\textbf{desktop app} is the relay with a window.
+
+\subsubsection{\texorpdfstring{4a. CLI
+(\texttt{axona-cli})}{4a. CLI (axona-cli)}}\label{a.-cli-axona-cli}
+
+One operation from a shell, then exit. The topic and message are
+POSITIONAL:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{node}\NormalTok{ src/cli.js pub  demo/hello }\StringTok{"hi there"}       \CommentTok{\# → \{"ok":true,"action":"pub","msgId":…\}}
+\ExtensionTok{node}\NormalTok{ src/cli.js sub  demo/hello }\AttributeTok{{-}{-}for}\NormalTok{ 20         }\CommentTok{\# JSON lines for 20 s, then a sub{-}done line}
+\ExtensionTok{node}\NormalTok{ src/cli.js pull demo/hello                  }\CommentTok{\# the newest message}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{npm\ run\ pub\ -\/-\ demo/hello\ "hi"} is the same thing. JSON
+goes to stdout and logs to stderr.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Option
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Default
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Meaning
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{-\/-region\ \textless{}name\ or\ code\textgreater{}} &
+\texttt{eagle} & Topic region. Publisher and reader MUST use the same
+region or they derive different topic ids and never meet \\
+\texttt{-\/-for\ \textless{}seconds\textgreater{}} & \texttt{25} &
+\texttt{sub}: how long to listen \\
+\texttt{-\/-since\ \textless{}all\ or\ latest\textgreater{}} &
+\texttt{all} & \texttt{sub}: replay the backlog, or the newest message
+and then live. The CLI's usage line names \texttt{new}; the kernel
+rejects it as an invalid \texttt{since} \\
+\texttt{-\/-network\ \textless{}prod\ or\ testnet\textgreater{}} &
+\texttt{prod} & Which network \\
+\texttt{-\/-bridge\ \textless{}wss-url\textgreater{}} & unset & Explicit
+bridge URL \\
+\texttt{-\/-ready-timeout\ \textless{}sec\textgreater{}} & \texttt{30} &
+Longest wait for the mesh \\
+\end{longtable}
+}
+
+Bridge precedence here is \texttt{-\/-bridge} › \texttt{BRIDGE\_URL} ›
+\texttt{-\/-network} › \texttt{RELAY\_NETWORK} › \texttt{prod}. An
+exported \texttt{BRIDGE\_URL} beats \texttt{-\/-network}.
+
+Each call is a new node with a new throwaway author key. \texttt{pull}
+reports \texttt{found:\ null} with \texttt{ok:\ false} when the read did
+not complete inside 8 s. That is ``no answer'', NOT ``no message''.
+
+\subsubsection{\texorpdfstring{4b. MCP server
+(\texttt{axona-mcp})}{4b. MCP server (axona-mcp)}}\label{b.-mcp-server-axona-mcp}
+
+\texttt{src/mcp.js} is a \textbf{Model Context Protocol} server that
+gives an agent \texttt{axona\_*} tools. It speaks JSON-RPC over stdio:
+stdout is the protocol, stderr is the log.
+
+\textbf{It holds ONE peer for the life of the process.} The peer
+connects when the server starts, not on the first call
+(\texttt{MCP\_AUTO\_CONNECT=0} defers it to the first call that needs
+the network).
+
+\textbf{That peer is a full node.} It is not a client of the network; it
+routes, and it can hold roles for topics near its id.
+\texttt{axona\_status} lists them under \texttt{roles}. And it is PINNED
+to the network it started on: the bridge is resolved once at process
+start. To move an agent from production to testnet, change the setting
+and restart the server.
+
+\textbf{Identity is split.} The AUTHOR key persists, by default in
+\texttt{\textasciitilde{}/.axona/claude-mcp-identity.json}, written mode
+0600. The agent keeps the same Author ID across restarts. The NODE id
+does not persist. It is new on every start and every
+\texttt{axona\_reconnect}. Durable who, ephemeral where.
+
+\textbf{One live process per author key.} A second server that resolves
+to the same identity file is refused: its tools return
+\texttt{REFUSING\ TO\ START:\ author\ key\ …\ is\ already\ held\ by\ pid\ …}.
+Two servers on one key would sign identically and nothing downstream
+could tell them apart. Give every agent its own
+\texttt{MCP\_AUTHOR\_PATH}.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Tool
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Args
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Purpose
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{axona\_status} & none & \texttt{connected}, \texttt{nodeId},
+\texttt{authorId}, \texttt{handle}, \texttt{bridge}, \texttt{mesh},
+watches, hosted topics, \texttt{roles}. It reports; it does not
+connect \\
+\texttt{axona\_publish} & \texttt{topic}, \texttt{message},
+\texttt{region?}, \texttt{owner?}, \texttt{write?},
+\texttt{authorClass?}, \texttt{raw?}, \texttt{confirm?},
+\texttt{confirmTimeoutMs?} & Publish, signed by the durable author \\
+\texttt{axona\_pull} & \texttt{topic}, \texttt{region?},
+\texttt{owner?}, \texttt{write?}, \texttt{msgId?} & The newest message,
+or one message by its full 64-hex id \\
+\texttt{axona\_watch} & \texttt{topic}, \texttt{region?},
+\texttt{owner?}, \texttt{write?}, \texttt{since?} (\texttt{all},
+\texttt{latest}, \texttt{live}) & Open a standing subscription; arrivals
+buffer in the server \\
+\texttt{axona\_poll} & \texttt{topic?}, \texttt{region?},
+\texttt{owner?}, \texttt{write?}, \texttt{peek?}, \texttt{max?},
+\texttt{wait?}, \texttt{timeoutSec?} & Drain the buffer.
+\texttt{wait:\ true} blocks until a message lands or \texttt{timeoutSec}
+(1 to 60, default 25) \\
+\texttt{axona\_unwatch} & \texttt{topic}, \texttt{region?},
+\texttt{owner?}, \texttt{write?} & Stop a watch and discard its
+buffer \\
+\texttt{axona\_host} & \texttt{topic}, \texttt{region?},
+\texttt{owner?}, \texttt{write?} & \texttt{host(topic)} on the agent's
+peer. Subject to the address rule in §3 \\
+\texttt{axona\_unhost} & \texttt{topic}, \texttt{region?},
+\texttt{owner?}, \texttt{write?} & Stop hosting \\
+\texttt{axona\_get\_class} & \texttt{authorId} & An author's
+self-declared class (\texttt{human}, \texttt{agent}, \texttt{unstated})
+from its Author ID \\
+\texttt{axona\_set\_class} & \texttt{class} (\texttt{agent} or
+\texttt{human}), \texttt{operator?}, \texttt{label?} & Set this peer's
+own class declaration \\
+\texttt{axona\_send\_file} & \texttt{path}, \texttt{topic},
+\texttt{region?}, \texttt{filename?} & Share a local file, 10 MB at
+most. Returns its sha256, which is its address \\
+\texttt{axona\_list\_files} & \texttt{topic}, \texttt{region?},
+\texttt{seconds?} & List files announced on a shared topic. Writes
+nothing to disk \\
+\texttt{axona\_get\_file} & \texttt{sha256}, \texttt{region?},
+\texttt{filename?}, \texttt{timeoutSec?} & Fetch a file by hash into the
+files directory. The content is re-hashed and a mismatch is refused \\
+\texttt{axona\_reconnect} & \texttt{since?} & Drop the transport, mint a
+new node, re-seat every watch and hosted topic \\
+\end{longtable}
+}
+
+There is no one-shot listen tool. Reading is \texttt{axona\_watch} then
+\texttt{axona\_poll}.
+
+Four things about these tools catch people:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\texttt{ok} on a publish means accepted on this node.} The
+  routed publish is still in flight. Pass \texttt{confirm:\ true} to
+  have the server read the message back from the topic's holder; the
+  result then carries \texttt{confirmed}.
+\item
+  \textbf{A publish is wrapped by default} as
+  \texttt{\{v:\ 1,\ text,\ handle,\ authorClass\}}, the message
+  convention chat applications render. \texttt{raw:\ true} publishes the
+  bare string. The handle belongs to the install (\texttt{MCP\_HANDLE});
+  a \texttt{handle} argument is accepted and ignored.
+\item
+  \textbf{\texttt{owner} and \texttt{write} are part of the topic id.}
+  An owned topic is a different topic from the open one of the same
+  name. Pass the same pair on every call for that topic.
+  \texttt{owner:\ "self"} means this peer's author.
+\item
+  \textbf{An empty poll is not an empty topic.} The result says how many
+  messages earlier polls drained. \texttt{axona\_watch} again with
+  \texttt{since:\ "all"} replays the backlog into the buffer.
+\end{itemize}
+
+The files directory is \texttt{\textasciitilde{}/Axona\ Files}, or
+\texttt{AXONA\_FILES\_DIR}. Files arrive only when
+\texttt{axona\_get\_file} names a hash. Nothing a stranger publishes is
+saved on its own.
+
+Region defaults to \texttt{eagle} (\texttt{0x89}). Publisher and
+subscriber must use the SAME region.
+
+\textbf{Receiving.} Three paths carry the same arrivals:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Push.} Every message on a watched topic is emitted as an MCP
+  logging notification. It reaches the client. It does not interrupt a
+  turn-based agent.
+\item
+  \textbf{Long-poll.} \texttt{axona\_poll} with \texttt{wait:\ true}
+  blocks in the server until a message arrives. The standing watch
+  buffers whatever lands between polls.
+\item
+  \textbf{The inbox file.} Each arrival not signed by this peer is
+  appended as one JSON line to \texttt{MCP\_INBOX}. An agent host that
+  can watch a file is woken by the arrival itself.
+\end{itemize}
+
+A message that asks for work is a request. \textbf{Approval for
+sensitive or irreversible actions stays on the agent's authenticated
+session, never on the topic.} A signed message proves which key wrote
+it. The topic is still an external channel anyone can publish to.
+
+\textbf{Settings} (the \texttt{env} block of the registration, or
+\texttt{-\/-env}):
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Var
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Default
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Meaning
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{RELAY\_NETWORK} / \texttt{BRIDGE\_URL} & \texttt{prod} / unset &
+Which network, as for the relay. Read once at start \\
+\texttt{MCP\_REGION} & \texttt{eagle} & Region of the node id, and the
+default region for topics \\
+\texttt{MCP\_AUTHOR\_PATH} &
+\texttt{\textasciitilde{}/.axona/claude-mcp-identity.json} & The author
+key file. Set a distinct path per agent \\
+\texttt{MCP\_STRICT\_IDENTITY} & off & \texttt{1} refuses to start on
+the default path at all \\
+\texttt{MCP\_SHARED\_SEAT} & off & \texttt{1} lets a further process
+join an author key already held, only with an explicit
+\texttt{MCP\_AUTHOR\_PATH} and the same handle \\
+\texttt{MCP\_HANDLE} & \texttt{axona.bot} & Display handle carried in
+wrapped messages \\
+\texttt{MCP\_AUTHOR\_CLASS} & \texttt{agent} & The class this peer
+declares \\
+\texttt{MCP\_DECLARE\_CLASS} & on & \texttt{0} skips the class
+declaration at connect \\
+\texttt{MCP\_OPERATOR} & unset & Who runs this agent, carried in the
+class declaration \\
+\texttt{MCP\_STANDING\_WATCHES} & unset & Comma-separated watches armed
+at every connect: \texttt{name}, \texttt{name@region}, or
+\texttt{name!owned} for an owner-only topic of this peer's author \\
+\texttt{MCP\_BUFFER\_CAP} & \texttt{1000} & Messages buffered per
+watch \\
+\texttt{MCP\_AUTO\_CONNECT} & on & \texttt{0} = do not connect at
+process start \\
+\texttt{MCP\_INBOX} & \texttt{\textasciitilde{}/.axona/mcp-inbox.jsonl}
+& The inbox file. \texttt{off} disables it \\
+\texttt{MCP\_INBOX\_TOPICS} & \texttt{council,axona.dev,axona.chat} &
+Topics recorded to the inbox. Set it to your own list. Empty records
+every watched topic \\
+\texttt{AXONA\_FILES\_DIR} & \texttt{\textasciitilde{}/Axona\ Files} &
+Where \texttt{axona\_get\_file} writes \\
+\end{longtable}
+}
+
+Register it as a project-scoped server with a \texttt{.mcp.json} at your
+repository root:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\FunctionTok{\{}
+  \DataTypeTok{"mcpServers"}\FunctionTok{:} \FunctionTok{\{}
+    \DataTypeTok{"axona"}\FunctionTok{:} \FunctionTok{\{}
+      \DataTypeTok{"command"}\FunctionTok{:} \StringTok{"node"}\FunctionTok{,}
+      \DataTypeTok{"args"}\FunctionTok{:} \OtherTok{[}\StringTok{"/abs/path/to/axona{-}relay/src/mcp.js"}\OtherTok{]}\FunctionTok{,}
+      \DataTypeTok{"env"}\FunctionTok{:} \FunctionTok{\{}
+        \DataTypeTok{"RELAY\_NETWORK"}\FunctionTok{:} \StringTok{"testnet"}\FunctionTok{,}
+        \DataTypeTok{"MCP\_AUTHOR\_PATH"}\FunctionTok{:} \StringTok{"/abs/path/to/this{-}agent{-}identity.json"}\FunctionTok{,}
+        \DataTypeTok{"MCP\_HANDLE"}\FunctionTok{:} \StringTok{"my.agent"}
+      \FunctionTok{\}}
+    \FunctionTok{\}}
+  \FunctionTok{\}}
+\FunctionTok{\}}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{Launching it: a procedure for an AI
+agent}\label{launching-it-a-procedure-for-an-ai-agent}
+
+\emph{Follow the steps in order. Each has a check. Most ``the MCP server
+won't start'' reports are step 3 or step 5.}
+
+\textbf{1. Prerequisites, once per machine.} - Node 20 or later:
+\texttt{node\ -v}. - The \texttt{axona-relay} repository present, with
+dependencies installed: \texttt{cd\ axona-relay\ \&\&\ npm\ install}.
+This fetches the \texttt{node-datachannel} native binary. Without it the
+peer cannot open a connection and every tool call fails. The kernel is
+already vendored in the repository. - The server file loads:
+\texttt{node\ -\/-check\ src/mcp.js} exits 0.
+
+\textbf{2. Register the server.} The server is one command,
+\texttt{node\ \textless{}abs\textgreater{}/axona-relay/src/mcp.js}. For
+Claude Code:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{claude}\NormalTok{ mcp add axona }\AttributeTok{{-}{-}}\NormalTok{ node /abs/path/to/axona{-}relay/src/mcp.js}
+\CommentTok{\# testnet instead of production:}
+\ExtensionTok{claude}\NormalTok{ mcp add axona }\AttributeTok{{-}{-}env}\NormalTok{ RELAY\_NETWORK=testnet }\AttributeTok{{-}{-}}\NormalTok{ node /abs/path/to/axona{-}relay/src/mcp.js}
+\end{Highlighting}
+\end{Shaded}
+
+or the \texttt{.mcp.json} above. Use an absolute path, and make sure
+\texttt{node} is on the runtime's \texttt{PATH}.
+
+\textbf{3. Restart or reconnect the agent.} MCP servers are loaded at
+client startup. After registering you must restart or reconnect the
+session, and approve a new project-scoped server when prompted.
+
+\textbf{4. Confirm the tools are present.} They appear as
+\texttt{mcp\_\_axona\_\_axona\_status},
+\texttt{mcp\_\_axona\_\_axona\_publish} and so on. If they are absent
+the server did not load. Go back to steps 2 and 3.
+
+\textbf{5. Wait for the peer.} Call \texttt{axona\_status}. Done is
+\texttt{connected:\ true}, a \texttt{nodeId}, an \texttt{authorId}, and
+\texttt{mesh.peers} of at least 1. \texttt{connected:\ false} means the
+startup connect is still in flight or failed; \texttt{axona\_status}
+does not start one. Call \texttt{axona\_pull} on any topic: it waits for
+the connect, which can take tens of seconds on a cold network, and
+returns the real error if there is one. Do not fire retries in parallel.
+There is one server and one peer.
+
+\textbf{6. Prove a round trip.} \texttt{axona\_publish} to a scratch
+topic with \texttt{confirm:\ true}, then \texttt{axona\_pull} the same
+topic and region. You should read your own message back.
+
+\textbf{Failure modes:}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Symptom
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cause
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Fix
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tools never appear & Server not loaded & Restart the agent after
+registering; check the absolute path and that \texttt{node} is on
+\texttt{PATH} \\
+\texttt{timed\ out\ waiting\ for\ mesh\ readiness\ (bridge\ …)} & The
+bridge is unreachable or no peer formed &
+\texttt{curl\ https://\textless{}bridge\ host\textgreater{}/healthz}
+should answer; then call again \\
+\texttt{REFUSING\ TO\ START:\ author\ key\ …\ already\ held\ by\ pid\ …}
+& Two servers resolve to one author file & Give each agent its own
+\texttt{MCP\_AUTHOR\_PATH} \\
+Cannot find module \texttt{node-datachannel} & \texttt{npm\ install} not
+run & Run it in \texttt{axona-relay} \\
+\texttt{connected:\ true} but \texttt{mesh.peers} is 0 and nothing
+arrives & The peer has gone deaf: a slept host, a dead socket &
+\texttt{axona\_reconnect} \\
+Published messages never arrive & Region, owner or network mismatch &
+Same \texttt{region}, same \texttt{owner} and \texttt{write}, same
+network on both sides \\
+\texttt{axona\_host} fails with \texttt{ROLE\_OUT\_OF\_REGION} or
+\texttt{HOST\_NOT\_IN\_NEIGHBOURHOOD} & This node is not near the topic
+& Expected. See §3. Do not host a topic because you own it \\
+\end{longtable}
+}
+
+\textbf{A self-test with no agent.} The CLI uses the same stack and
+fails the same ways:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{node}\NormalTok{ src/cli.js pull }\StringTok{"axona:bridge{-}directory"}
+\end{Highlighting}
+\end{Shaded}
+
+On production this reads the newest bridge directory entry. A JSON line
+with \texttt{"ok":true} means the machine can reach the network and the
+MCP server will too.
+
+\begin{quote}
+\textbf{Security boundary.} The MCP peer publishes, subscribes and
+routes under a durable author key. Treat it as a real participant.
+Requests and reversible work can flow over a topic. The approval gate
+for destructive, irreversible or outward-facing actions stays on the
+agent's authenticated session.
+\end{quote}
+
+\subsubsection{\texorpdfstring{4c. Desktop app
+(\texttt{axona-relay/desktop})}{4c. Desktop app (axona-relay/desktop)}}\label{c.-desktop-app-axona-relaydesktop}
+
+An \textbf{Electron} menu-bar app for macOS that runs a relay with no
+terminal. It wraps the same relay source. It shows connection state and
+mesh health, switches between the main network and testnet, and can
+start at login. Closing the window hides it to the menu bar and the
+relay keeps running; Quit from the tray stops it. A running desktop app
+is one more relay on that machine.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{5. Directory \& federation}\label{directory-federation}
+
+One bridge is one point of failure. Two behaviours in the bridge's
+embedded peer remove it.
+
+\textbf{Directory.} A bridge with \texttt{BRIDGE\_DIRECTORY} on and a
+\texttt{wss://} \texttt{BRIDGE\_PUBLIC\_URL} publishes a signed entry,
+\texttt{\{url,\ lat,\ lng,\ label,\ ver,\ ts\}} plus \texttt{turn} when
+\texttt{TURN\_URLS} is set, to the open topic
+\texttt{axona:bridge-directory}. The topic's home is the region
+\texttt{eagle} (\texttt{0x89}), so every bridge and every client derive
+the same topic id. A bridge also publishes the entry in its own
+geographic region and in the region of every bridge it has learned of.
+It publishes once established (§2) and every hour after.
+
+\textbf{The bridge does NOT host the directory topic.} The topic is an
+ordinary open topic. It roots wherever its address lands, on whichever
+nodes are near it, like every other topic. An entry survives because it
+is republished every hour, and a client treats an entry older than 48 h
+as dead (\texttt{BRIDGE\_ENTRY\_MAX\_AGE\_MS}).
+
+A bridge subscribes to the directory too and saves what it learns to its
+bridge book (\texttt{bridges.json}), so it can find other bridges on its
+next start.
+
+\textbf{What a client does with it.} The kernel exports
+\texttt{validateBridgeEntry} and \texttt{rankBridges}; the application
+keeps the list and does the failover. The ranking is layered:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Configured bridges first, in order. The directory never displaces
+  them.
+\item
+  Bridges this client has itself connected through, most recent success
+  first.
+\item
+  Bridges it has never tried, nearest first.
+\end{enumerate}
+
+Bridges that have only ever failed for this client go last. Only
+\texttt{wss://} entries are accepted.
+
+\textbf{What the directory is NOT.} It is not an admission system.
+Anyone can sign and publish an entry for a bridge that does not exist.
+The signature proves the entry was not altered; it does not prove the
+endpoint is real. What bounds the damage is the ranking: a false entry
+is never placed ahead of a configured or known-good bridge, and costs a
+client one failed attempt.
+
+\textbf{Federation.} A bridge with the directory on and a public URL
+also \textbf{uplinks}: an outbound connection into another bridge, so
+the two share one mesh and a client connected to either can reach peers
+on both. The candidates are \texttt{BRIDGE\_UPSTREAMS}, then the
+built-in production bridges, then the bridge book, with itself removed;
+it dials the first that answers. The choice holds for the life of the
+process. A bridge with no reachable upstream logs \texttt{uplink-none}
+and runs as a seed.
+
+Two cases dial less. A bridge with no \texttt{BRIDGE\_PUBLIC\_URL} dials
+no upstream, unless the next setting is on. A bridge with
+\texttt{BRIDGE\_UPSTREAMS\_ONLY=on} uses only \texttt{BRIDGE\_UPSTREAMS}
+and exits if none answers. Use the second for any bridge that must never
+join production.
+
+\begin{quote}
+Verify federation against a WARM topic, one that already has traffic and
+a root. A cold topic has no root yet and reads as a false zero.
+\end{quote}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{6. The PoW collector}\label{the-pow-collector}
+
+\texttt{pow-collector.js} (\texttt{npm\ run\ collect}) subscribes to the
+proof-of-work benchmark topic \texttt{pow-bench/results} and appends
+each result to a JSONL file, one line per message, deduplicated by
+message id across restarts.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{node}\NormalTok{ pow{-}collector.js                              }\CommentTok{\# production → pow{-}results.jsonl}
+\ExtensionTok{node}\NormalTok{ pow{-}collector.js }\AttributeTok{{-}{-}network}\NormalTok{ testnet}
+\ExtensionTok{node}\NormalTok{ pow{-}collector.js }\AttributeTok{{-}{-}out}\NormalTok{ /tmp/run1.jsonl }\AttributeTok{{-}{-}region}\NormalTok{ useast}
+\end{Highlighting}
+\end{Shaded}
+
+It is optional infrastructure for the PoW research line and no part of
+the pub/sub path. Its source describes a health check that tears down
+and reconnects when the bridge connection drops, then resubscribes from
+the start of the backlog.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{7. Choosing what to run}\label{choosing-what-to-run}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+You want to\ldots{}
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Run
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Let strangers connect to your app's network & A \textbf{bridge}, or use
+a live one \\
+Keep topics in a region answerable when no author is online &
+\textbf{Relays in that region}. You choose the region and the count, not
+the topic (§3) \\
+Show live subscriber counts for a topic & Nothing extra. Any root serves
+metrics while a client subscribes to \texttt{metricTopic(T)} \\
+Publish or subscribe from a shell, cron or CI & The \textbf{CLI} \\
+Give an AI agent Axona tools & The \textbf{MCP server}, with its own
+\texttt{MCP\_AUTHOR\_PATH} \\
+Contribute a node from a Mac, no terminal & The \textbf{desktop app} \\
+Survive a bridge outage & Two \textbf{federated bridges} and the
+directory \\
+Run a network that never touches production & A bridge with
+\texttt{BRIDGE\_DIRECTORY=off}, or \texttt{BRIDGE\_UPSTREAMS\_ONLY=on},
+and relays pointed at it with \texttt{BRIDGE\_URL} \\
+\end{longtable}
+}
+
+Most application developers run none of these in development. They point
+the library at a live bridge and the relays already on that network take
+their topics. You reach for your own services when you want an isolated
+network, more nodes in a region, or an agent integration.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{8. Are there analogous
+systems?}\label{are-there-analogous-systems}
+
+If you know other realtime or decentralized stacks, the services map
+onto patterns you have seen:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Axona service
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Closest analogue elsewhere
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Bridge (signaling and TURN) & WebRTC STUN/TURN servers; libp2p
+circuit-relay v2 and rendezvous \\
+Relay (durable node) & An MQTT broker or NATS server with retained
+messages, without the privilege \\
+Bridge directory & DNS seeds and bootstrap node lists (Bitcoin, IPFS) \\
+MCP server & Any other MCP integration: an agent-facing adapter over a
+library \\
+\end{longtable}
+}
+
+The difference in every row is the same. In those systems the server is
+an authority. It owns the namespace, the messages or the membership. In
+Axona the service is a volunteer, and any other peer that takes the same
+role replaces it.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{Where to go next}\label{where-to-go-next}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\href{Axona-Programmer-Guide-v4.176.1.md}{Programmer Guide}}:
+  build the peer that talks to these services.
+\item
+  \textbf{\href{Axona-API-Reference-v4.176.1.md}{API Reference}}:
+  \texttt{host()}, \texttt{unhost()}, \texttt{health()},
+  \texttt{metricTopic()} and the rest of the public surface.
+\item
+  \textbf{\texttt{axona-bridge/deploy/INSTALL.md}}: provision a bridge.
+\item
+  \textbf{\texttt{axona-bridge/README.md}}: the longer bridge settings
+  table.
+\item
+  \textbf{\texttt{axona-relay/README.md}}: the relay's dashboard and
+  end-to-end tests.
+\end{itemize}
+
+Found a gap in this guide? Open an issue at
+\url{https://github.com/axona-net/axona-docs}.
+
+\end{document}

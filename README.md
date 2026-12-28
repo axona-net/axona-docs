@@ -76,29 +76,30 @@ are doing about the parts that fall short.
 
 ### For programmers
 
-Start with the intro deck, then pick by depth. The guides carry the kernel
-version they were verified against in their filename. The application API has only
-ever **grown**: `connect()` was added at 4.40.0, and nothing documented has been
-removed or changed signature between 4.27.1 and the current 4.49.0 production line.
+Start with the Quick Start, then pick by depth. Each guide carries in its
+filename the kernel version it was read against: this set was rewritten for
+**4.176.1** on 2026-12-28, every signature and sample checked against the source
+at that tag. The application API has changed since the 4.48.0 set: `connect()`
+now throws when no peer mesh forms, the publish limit is one 64 KiB wire frame,
+and the standard library gained a managed session. The Programmer Guide's
+appendix lists the changes by version.
 
-> **Corrections — read this first.** These PDFs are versioned and rendered, so
-> fixes between renders are collected in
-> [**`programmer-guide/errata.md`**](programmer-guide/errata.md) rather than
-> reissuing five documents for a two-line change. **Where the errata and a PDF
-> disagree, the errata is correct.** It is markdown, so it is always current; the
-> PDFs below do not yet carry a pointer to it (errata E-1).
+> **Corrections.** These PDFs are versioned and rendered, so fixes between
+> renders are collected in
+> [**`programmer-guide/errata.md`**](programmer-guide/errata.md). **Where the
+> errata and a PDF disagree, the errata is correct.** Each document opens with a
+> pointer to it.
 
 | PDF | What it is |
 |---|---|
-| [**Programmer Intro v0.4**](programmer-guide/Axona%20Programmer%20Intro%20v0.4.pdf) | A ~30-minute slide deck: what Axona is, how it works, the security model, the API you actually call, and a build-along of the live [Axona Minimal](https://demo.axona.net/apps/axona-minimal/) app. |
-| [**Quick Start v4.48.0**](programmer-guide/Quick-Start-v4.48.0.pdf) | A working pub/sub roundtrip in 5 minutes: mint two identities, join the testnet, publish and subscribe. A runnable copy lives at [`programmer-guide/examples/minimal-pubsub/`](programmer-guide/examples/minimal-pubsub/). |
-| [**Programmer Guide v4.48.0**](programmer-guide/Axona-Programmer-Guide-v4.48.0.pdf) | The application-builder's book: the five ideas (peer, author, topic, publish, subscribe), then recipes — chat, feeds, presence, retraction, file sharing, DMs, metrics — plus pitfalls, errors, and limits. |
-| [**API Reference v4.48.0**](programmer-guide/Axona-API-Reference-v4.48.0.pdf) | Every public export: signature, params, returns, errors. The application surface first; transport and internals fenced off behind "you probably don't need this." |
-| [**Services Guide v4.48.0**](programmer-guide/Axona-Services-Guide-v4.48.0.pdf) | For operators: the signaling bridge, the relay and its four front-ends (console, CLI, MCP server, desktop), directory/federation, and the PoW collector — the programs you *run* rather than write. |
-| [**AI Grounding v4.48.0**](programmer-guide/Axona-AI-Grounding-v4.48.0.pdf) | Tier 1 of the AI documentation pair: hard rules, exact signatures, canonical patterns, error codes, limits — paste the [`.md`](programmer-guide/Axona-AI-Grounding-v4.48.0.md) into an AI assistant's context so it writes correct Axona code from the start. |
+| [**Quick Start v4.176.1**](programmer-guide/Quick-Start-v4.176.1.pdf) | A working pub/sub roundtrip in 5 minutes: mint two identities, join the testnet, publish and subscribe. A browser example built on the managed session lives at [`programmer-guide/examples/session-pubsub-browser/`](programmer-guide/examples/session-pubsub-browser/). |
+| [**Programmer Guide v4.176.1**](programmer-guide/Axona-Programmer-Guide-v4.176.1.pdf) | The application-builder's book: the five ideas (peer, author, topic, publish, subscribe), then recipes — chat, feeds, presence, retraction, file sharing, DMs, metrics — plus pitfalls, errors, and limits. |
+| [**API Reference v4.176.1**](programmer-guide/Axona-API-Reference-v4.176.1.pdf) | Every public export: signature, params, returns, errors. The application surface first; transport and internals fenced off behind "you probably don't need this." |
+| [**Services Guide v4.176.1**](programmer-guide/Axona-Services-Guide-v4.176.1.pdf) | For operators: the signaling bridge, the relay and its four front-ends (console, CLI, MCP server, desktop), directory/federation, and the PoW collector — the programs you *run* rather than write. |
+| [**AI Grounding v4.176.1**](programmer-guide/Axona-AI-Grounding-v4.176.1.pdf) | Tier 1 of the AI documentation pair: hard rules, exact signatures, canonical patterns, error codes, limits — paste the [`.md`](programmer-guide/Axona-AI-Grounding-v4.176.1.md) into an AI assistant's context so it writes correct Axona code from the start. |
 
 Tier 2 of the AI pair is markdown-only: the
-[**AI Reference**](programmer-guide/Axona-AI-Reference-v4.48.0.md) — the
+[**AI Reference**](programmer-guide/Axona-AI-Reference-v4.176.1.md) — the
 complete application API in AI form, with the timing/behavioral model that
 prevents "it must be broken" agent errors. The whole corpus is also published
 for automatic agent discovery as [`llms.txt`](llms.txt) (index) and
@@ -143,7 +144,7 @@ and others. They are cited throughout the whitepaper and architecture doc.
 ├── architecture/      # The architecture document + open design notes (see its README)
 ├── council/           # Council logs and full transcript (Orion, scribe)
 ├── applications/      # Applications survey + product briefs
-├── programmer-guide/  # Programmer Intro deck, Quick Start, Guide, API Ref, Services, AI docs (+ examples/)
+├── programmer-guide/  # Quick Start, Guide, API Ref, Services, AI docs (+ examples/)
 ├── implementation/    # Integration plans, wire spec, punchlists
 ├── red team/          # Red-team audits and analyses
 ├── reviews/           # External AI-agent reviews

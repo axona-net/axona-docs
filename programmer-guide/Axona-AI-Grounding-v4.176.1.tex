@@ -1,0 +1,1024 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+  nobib]{tufte-handout}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{color}
+\usepackage{fancyvrb}
+\newcommand{\VerbBar}{|}
+\newcommand{\VERB}{\Verb[commandchars=\\\{\}]}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\}}
+% Add ',fontsize=\small' for more characters per line
+\newenvironment{Shaded}{}{}
+\newcommand{\AlertTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\AnnotationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\AttributeTok}[1]{\textcolor[rgb]{0.49,0.56,0.16}{#1}}
+\newcommand{\BaseNTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\BuiltInTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{#1}}
+\newcommand{\CharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\CommentTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textit{#1}}}
+\newcommand{\CommentVarTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\ConstantTok}[1]{\textcolor[rgb]{0.53,0.00,0.00}{#1}}
+\newcommand{\ControlFlowTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\DataTypeTok}[1]{\textcolor[rgb]{0.56,0.13,0.00}{#1}}
+\newcommand{\DecValTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\DocumentationTok}[1]{\textcolor[rgb]{0.73,0.13,0.13}{\textit{#1}}}
+\newcommand{\ErrorTok}[1]{\textcolor[rgb]{1.00,0.00,0.00}{\textbf{#1}}}
+\newcommand{\ExtensionTok}[1]{#1}
+\newcommand{\FloatTok}[1]{\textcolor[rgb]{0.25,0.63,0.44}{#1}}
+\newcommand{\FunctionTok}[1]{\textcolor[rgb]{0.02,0.16,0.49}{#1}}
+\newcommand{\ImportTok}[1]{\textcolor[rgb]{0.00,0.50,0.00}{\textbf{#1}}}
+\newcommand{\InformationTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\newcommand{\KeywordTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{\textbf{#1}}}
+\newcommand{\NormalTok}[1]{#1}
+\newcommand{\OperatorTok}[1]{\textcolor[rgb]{0.40,0.40,0.40}{#1}}
+\newcommand{\OtherTok}[1]{\textcolor[rgb]{0.00,0.44,0.13}{#1}}
+\newcommand{\PreprocessorTok}[1]{\textcolor[rgb]{0.74,0.48,0.00}{#1}}
+\newcommand{\RegionMarkerTok}[1]{#1}
+\newcommand{\SpecialCharTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\SpecialStringTok}[1]{\textcolor[rgb]{0.73,0.40,0.53}{#1}}
+\newcommand{\StringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\VariableTok}[1]{\textcolor[rgb]{0.10,0.09,0.49}{#1}}
+\newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
+\newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
+\usepackage{longtable,booktabs,array}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% =====================================================================
+% axona-doc-preamble.tex — shared LaTeX preamble for the programmer-guide
+% quartet (Quick-Start, Programmer Guide, API Reference, Services Guide).
+%
+% These docs are markdown-native; the PDF is built by converting the .md to
+% a tufte-handout .tex with pandoc (-H this file) and compiling with tectonic.
+% See render.sh. Modeled on explainer/Axona-Explainer.tex (the flat-essay
+% original); the tweaks below make tufte-handout work for code/table-heavy
+% reference material.
+% =====================================================================
+
+\definecolor{rust}{RGB}{185,78,54}
+\definecolor{rustsoft}{RGB}{212,168,150}
+\definecolor{inkmuted}{RGB}{102,102,102}
+\usepackage{microtype}
+
+% Explainer-matched page furniture: tufte-handout's letterspaced running
+% heads fail on certain page breaks (the SOUL \MakeTextLowercase issue the
+% explainer works around), so use the same fancyhdr style — no running
+% head, a centered page number in the footer.
+\usepackage{fancyhdr}
+\fancypagestyle{ndhtplain}{%
+  \fancyhf{}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\thepage}%
+}
+
+% Explainer-matched heading-orphan protection: reserve vertical room before
+% each (sub)section heading so a heading never sits alone at a page bottom.
+\usepackage{etoolbox}
+\usepackage{needspace}
+\pretocmd{\section}{\needspace{6\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{4\baselineskip}}{}{}
+
+% XeTeX (tectonic) unicode monospace: renders … → and the box-drawing ASCII
+% diagrams that the default CM/LM mono cannot. Menlo ships with macOS.
+\setmonofont{Menlo}[Scale=0.78]
+
+% tufte-handout ships \subsubsection as an error stub (it wants flat essays).
+% A run-in fallback lets nested reference headings (§4.2, §12.3, …) compile.
+\renewcommand{\subsubsection}[1]{\medskip\par\noindent{\normalsize\bfseries #1}\par\nobreak\smallskip}
+
+% These docs use no margin notes, so reclaim tufte's wide right margin: widen
+% the text block so code blocks and API tables don't overflow it.
+\usepackage{geometry}
+\geometry{left=1in, textwidth=6.1in, marginparsep=0.2in, marginparwidth=0.9in,
+          top=1in, headsep=0.4in}
+
+% Wrap long code lines (cheat-sheet comments run to ~130 chars) with a ↪ marker
+% instead of overflowing. Applies to pandoc's fancyvrb Highlighting/Verbatim.
+\usepackage{fvextra}
+\fvset{breaklines=true, breakanywhere=true}
+
+% A few technical symbols appear in prose / inline code that Latin Modern and
+% Menlo don't cover; map them to math equivalents so they render (rather than
+% dropping to tofu). Only maps chars actually used — leaves → alone (it renders).
+\usepackage{newunicodechar}
+\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{≠}{\ensuremath{\neq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+\newunicodechar{‖}{\ensuremath{\|}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\begin{document}
+
+% Generated by render.sh — the explainer-style title page.
+\thispagestyle{empty}
+\null\vfill
+\begin{center}
+{\fontsize{48}{52}\selectfont \textsc{Axona}\par}
+\vspace{0.6em}
+{\Large\itshape Machine-Oriented Grounding for AI-Built Apps\par}
+\vspace{4em}
+{\large David A.~Smith\par}
+{\itshape\small Axona.net\par}
+\vspace{2em}
+{\small The Axona AI Grounding \quad v4.176.1 \quad 2026-12-28\par}
+\end{center}
+\vfill
+\null
+\newpage
+\pagestyle{ndhtplain}
+\thispagestyle{ndhtplain}
+\setcounter{page}{1}
+
+\section{Axona AI Grounding --- kernel
+4.176.1}\label{axona-ai-grounding-kernel-4.176.1}
+
+Kernel 4.176.1 · wire 4.0 · 2026-12-28 · tier 1 of 2. Tier 2:
+\url{Axona-AI-Reference-v4.176.1.md}.
+
+What must an AI system know to write a correct Axona application? This
+file: the rules, the canonical calls, and two complete programs. Keep it
+in context for ANY Axona work. It stands alone. Tier 2 holds the full
+options, every error code and the timing constants.
+
+\begin{quote}
+\textbf{Corrections.} Corrections made between releases of this document
+are collected in \url{errata.md}. Where the errata and this document
+disagree, the errata is correct.
+\end{quote}
+
+If the bridge closes the socket with code 4426, this file does not match
+that network. Install the tag the bridge runs and load the grounding for
+that tag.
+
+\textbf{Division of authority.} A design document says WHAT to build.
+This file says how every protocol call is shaped. Prose such as ``issues
+a kill for that message'' never licenses a guessed signature. Copy the
+call from here.
+
+Axona is a serverless peer-to-peer pub/sub network. Every participant is
+a node. A topic is an address computed from a descriptor. A message
+routes to the topic's root, a node chosen by address, and fans out to
+subscribers. There is no broker, no account and no database.
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{HARD RULES}\label{hard-rules}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{A topic is a descriptor object, never a name string.}
+  \texttt{\{\ region?,\ owner?,\ name,\ write?\ \}}. Publisher and
+  subscriber must use IDENTICAL fields: the topic id is a hash of them.
+  A mismatch is two topics and NO delivery, with no error.
+\item
+  \textbf{Every publish names its signer.}
+  \texttt{peer.pub(topic,\ msg,\ \{\ signWith\ \})}. \texttt{signWith}
+  is an author identity or the \texttt{ANONYMOUS} sentinel. Omitting it
+  throws \texttt{PUBLISH\_NO\_PUBLISH\_IDENTITY}. There is no default
+  signer.
+\item
+  \textbf{Two identities, never interchangeable.} The NODE identity is
+  the connection: it has a location, forms the node id, and never signs
+  content. The AUTHOR identity signs content: it has no location and no
+  node id.
+\item
+  \textbf{\texttt{connect()} THROWS when no mesh forms.} No WebRTC peer
+  inside \texttt{ready.timeoutMs} (default 10 s) throws
+  \texttt{MESH\_UNREACHABLE}. Catch it. It does not resolve
+  \texttt{\{\ ready:\ false\ \}}.
+\item
+  \textbf{A publish returns no delivery acknowledgment.} \texttt{pub}
+  resolves with the \texttt{msgId} once the message is handed to the
+  mesh. To confirm delivery, subscribe to the topic and watch for that
+  \texttt{msgId}.
+\item
+  \textbf{One publish fits one wire frame.} The signed envelope may cost
+  at most \texttt{WIRE\_BODY\_MAX} = 61,440 UTF-8 bytes inside a frame:
+  the 64 KiB \texttt{WIRE\_FRAME\_CEILING} less the 4 KiB
+  \texttt{WIRE\_FRAME\_RESERVE}, measured after the envelope is nested
+  as a JSON string. Over it, \texttt{pub} throws
+  \texttt{PUBLISH\_PAYLOAD\_TOO\_LARGE}. Files and images go through
+  \texttt{publishChunkedBytes}.
+\item
+  \textbf{Messages expire.} A root holds a message 24 h
+  (\texttt{TTL\_MS}) and at most 1,024 messages or 16 MiB per topic
+  (\texttt{CACHE\_MAX}, \texttt{CACHE\_BYTES}). Axona is a live
+  messaging fabric, NOT storage. An archive is the application's job.
+\item
+  \textbf{\texttt{kill} takes the descriptor first:}
+  \texttt{peer.kill(topic,\ msgId,\ \{\ signWith\ \})}.
+  \texttt{peer.kill(msgId)} throws. \texttt{unpub} does not exist.
+  \texttt{touch} does nothing.
+\item
+  \textbf{A topic's region must have a live node in it.} \texttt{pub},
+  \texttt{sub}, \texttt{pull} and \texttt{pullOutcome} throw
+  \texttt{REGION\_UNPOPULATED} when this node finds none. The guard is
+  ON by default. A node inside the topic's region never gets this error.
+\item
+  \textbf{Region names are animal names.}
+  \texttt{\textquotesingle{}eagle\textquotesingle{}} is \texttt{0x89}.
+  Get a name from \texttt{regionNameForLatLng(lat,\ lng)} or
+  \texttt{CANONICAL\_REGIONS}; validate one with
+  \texttt{resolveRegion(token)\ !==\ null}. Never invent one.
+\item
+  \textbf{Persist the author key and nothing else.} In a browser:
+  \texttt{createAuthorIdentity(\{\ persistAs:\ \textquotesingle{}myapp:author\textquotesingle{}\ \})}
+  (localStorage). In Node there is no default store: pass
+  \texttt{\{\ persistAs,\ store:\ \{\ get,\ set\ \}\ \}} or the key is
+  minted fresh on every run, silently. NEVER persist a node identity or
+  a node id.
+\item
+  \textbf{Node needs \texttt{node-datachannel} installed.}
+  \texttt{connect()} throws a \texttt{TypeError} in Node without it.
+  Node 20+. A browser needs HTTPS (or localhost) for Web Crypto.
+  \texttt{package.json} needs \texttt{"type":\ "module"}.
+\item
+  \textbf{A short-lived publisher exits through
+  \texttt{await\ disconnect()}} (or \texttt{await\ peer.leave()}), never
+  a bare \texttt{process.exit()}. The leave drains unconfirmed publishes
+  and hands off the topics this node roots.
+\item
+  \textbf{A browser client runs inside a managed session.} A hidden,
+  frozen, offline or stressed tab leaves the mesh and returns as a NEW
+  node. The canonical pattern is \texttt{createManagedSession} +
+  \texttt{EnvironmentMonitor} + \texttt{attachBrowser}, below. Do not
+  write a \texttt{peer.peers()} watchdog.
+\end{enumerate}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{Install and imports}\label{install-and-imports}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ExtensionTok{npm}\NormalTok{ install github:axona{-}net/axona{-}protocol\#v4.176.1                  }\CommentTok{\# browser app}
+\ExtensionTok{npm}\NormalTok{ install github:axona{-}net/axona{-}protocol\#v4.176.1 node{-}datachannel }\CommentTok{\# Node}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ \{ connect}\OperatorTok{,}\NormalTok{ ANONYMOUS}\OperatorTok{,}\NormalTok{ createAuthorIdentity}\OperatorTok{,}\NormalTok{ deriveTopicId}\OperatorTok{,}\NormalTok{ metricTopic}\OperatorTok{,}
+\NormalTok{         regionNameForLatLng}\OperatorTok{,}\NormalTok{ resolveRegion}\OperatorTok{,}\NormalTok{ CANONICAL\_REGIONS}\OperatorTok{,}
+\NormalTok{         WIRE\_BODY\_MAX}\OperatorTok{,}\NormalTok{ KERNEL\_VERSION \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol\textquotesingle{}}\OperatorTok{;}
+\ImportTok{import}\NormalTok{ \{ makeMessage}\OperatorTok{,}\NormalTok{ readMessage}\OperatorTok{,}\NormalTok{ readSender}\OperatorTok{,}
+\NormalTok{         publishChunkedBytes}\OperatorTok{,}\NormalTok{ receiveChunkedBytes}\OperatorTok{,}
+\NormalTok{         EnvironmentMonitor}\OperatorTok{,}\NormalTok{ attachBrowser}\OperatorTok{,}\NormalTok{ attachNode}\OperatorTok{,}
+\NormalTok{         createManagedSession}\OperatorTok{,}\NormalTok{ hiddenGraceMs \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol/std\textquotesingle{}}\OperatorTok{;}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{connect} is exported from \texttt{@axona/protocol} AND from
+\texttt{@axona/protocol/connect.js}. They are the same function.
+\texttt{@axona/protocol/std} exports all five standard-library modules.
+Per-module paths need the extension:
+\texttt{@axona/protocol/std/chunk.js}.
+\texttt{@axona/protocol/std/chunk} does not resolve.
+
+\subsection{Program 1 --- Node, complete}\label{program-1-node-complete}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{// package.json: \{ "type": "module" \}}
+\CommentTok{// npm install github:axona{-}net/axona{-}protocol\#v4.176.1 node{-}datachannel}
+\ImportTok{import}\NormalTok{ \{ connect}\OperatorTok{,}\NormalTok{ regionNameForLatLng \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol\textquotesingle{}}\OperatorTok{;}
+\ImportTok{import}\NormalTok{ \{ makeMessage}\OperatorTok{,}\NormalTok{ readMessage}\OperatorTok{,}\NormalTok{ readSender \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol/std\textquotesingle{}}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ location }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{lat}\OperatorTok{:} \FloatTok{38.0}\OperatorTok{,} \DataTypeTok{lng}\OperatorTok{:} \OperatorTok{{-}}\FloatTok{77.0}\NormalTok{ \}}\OperatorTok{;}            \CommentTok{// the node\textquotesingle{}s real location}
+\KeywordTok{let}\NormalTok{ built}\OperatorTok{;}
+\ControlFlowTok{try}\NormalTok{ \{}
+\NormalTok{  built }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{connect}\NormalTok{(\{ }\DataTypeTok{bridge}\OperatorTok{:} \StringTok{\textquotesingle{}wss://testnet.axona.net\textquotesingle{}}\OperatorTok{,}\NormalTok{ location \})}\OperatorTok{;}
+\NormalTok{\} }\ControlFlowTok{catch}\NormalTok{ (err) \{}
+  \BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(err}\OperatorTok{.}\AttributeTok{code} \OperatorTok{===} \StringTok{\textquotesingle{}MESH\_UNREACHABLE\textquotesingle{}} \OperatorTok{?} \StringTok{\textquotesingle{}no WebRTC peer formed\textquotesingle{}} \OperatorTok{:} \StringTok{\textquotesingle{}connect failed\textquotesingle{}}\OperatorTok{,}\NormalTok{ err}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{;}
+  \ControlFlowTok{if}\NormalTok{ (err}\OperatorTok{.}\AttributeTok{closed} \OperatorTok{===} \KeywordTok{false} \OperatorTok{\&\&} \KeywordTok{typeof}\NormalTok{ err}\OperatorTok{.}\AttributeTok{cleanup} \OperatorTok{===} \StringTok{\textquotesingle{}function\textquotesingle{}}\NormalTok{) }\ControlFlowTok{await}\NormalTok{ err}\OperatorTok{.}\FunctionTok{cleanup}\NormalTok{()}\OperatorTok{;}
+  \BuiltInTok{process}\OperatorTok{.}\FunctionTok{exit}\NormalTok{(}\DecValTok{1}\NormalTok{)}\OperatorTok{;}
+\NormalTok{\}}
+\KeywordTok{const}\NormalTok{ \{ peer}\OperatorTok{,}\NormalTok{ author}\OperatorTok{,}\NormalTok{ disconnect \} }\OperatorTok{=}\NormalTok{ built}\OperatorTok{;}             \CommentTok{// author: a fresh key (author: true is the default)}
+
+\CommentTok{// A topic in this node\textquotesingle{}s own region: the region guard cannot refuse it.}
+\KeywordTok{const}\NormalTok{ topic }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{region}\OperatorTok{:} \FunctionTok{regionNameForLatLng}\NormalTok{(location}\OperatorTok{.}\AttributeTok{lat}\OperatorTok{,}\NormalTok{ location}\OperatorTok{.}\AttributeTok{lng}\NormalTok{)}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}hello{-}world\textquotesingle{}}\NormalTok{ \}}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ seen }\OperatorTok{=} \KeywordTok{new} \BuiltInTok{Set}\NormalTok{()}\OperatorTok{;}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ (row) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+  \ControlFlowTok{if}\NormalTok{ (row}\OperatorTok{.}\AttributeTok{terminated}\NormalTok{) }\ControlFlowTok{return}\OperatorTok{;}                            \CommentTok{// the topic ended; this subscription is stopped}
+  \ControlFlowTok{if}\NormalTok{ (row}\OperatorTok{.}\AttributeTok{deleted}\NormalTok{) \{ seen}\OperatorTok{.}\FunctionTok{delete}\NormalTok{(row}\OperatorTok{.}\AttributeTok{msgId}\NormalTok{)}\OperatorTok{;} \ControlFlowTok{return}\OperatorTok{;}\NormalTok{ \}   }\CommentTok{// a retraction}
+\NormalTok{  seen}\OperatorTok{.}\FunctionTok{add}\NormalTok{(row}\OperatorTok{.}\AttributeTok{msgId}\NormalTok{)}\OperatorTok{;}
+  \BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(}\FunctionTok{readSender}\NormalTok{(row)}\OperatorTok{,} \FunctionTok{readMessage}\NormalTok{(row}\OperatorTok{.}\AttributeTok{message}\NormalTok{))}\OperatorTok{;}
+\NormalTok{\}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ msgId }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pub}\NormalTok{(topic}\OperatorTok{,} \FunctionTok{makeMessage}\NormalTok{(}\StringTok{\textquotesingle{}hello from node\textquotesingle{}}\NormalTok{)}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}
+\ControlFlowTok{for}\NormalTok{ (}\KeywordTok{let}\NormalTok{ i }\OperatorTok{=} \DecValTok{0}\OperatorTok{;}\NormalTok{ i }\OperatorTok{\textless{}} \DecValTok{100} \OperatorTok{\&\&} \OperatorTok{!}\NormalTok{seen}\OperatorTok{.}\FunctionTok{has}\NormalTok{(msgId)}\OperatorTok{;}\NormalTok{ i}\OperatorTok{++}\NormalTok{) }\ControlFlowTok{await} \KeywordTok{new} \BuiltInTok{Promise}\NormalTok{((r) }\KeywordTok{=\textgreater{}} \PreprocessorTok{setTimeout}\NormalTok{(r}\OperatorTok{,} \DecValTok{100}\NormalTok{))}\OperatorTok{;}
+\BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(seen}\OperatorTok{.}\FunctionTok{has}\NormalTok{(msgId) }\OperatorTok{?} \StringTok{\textquotesingle{}delivered\textquotesingle{}} \OperatorTok{:} \StringTok{\textquotesingle{}not seen in 10 s\textquotesingle{}}\NormalTok{)}\OperatorTok{;}
+
+\ControlFlowTok{await} \FunctionTok{disconnect}\NormalTok{()}\OperatorTok{;}                                      \CommentTok{// leave, then stop}
+\BuiltInTok{process}\OperatorTok{.}\FunctionTok{exit}\NormalTok{(}\DecValTok{0}\NormalTok{)}\OperatorTok{;}
+\end{Highlighting}
+\end{Shaded}
+
+\subsection{Program 2 --- browser, managed session,
+complete}\label{program-2-browser-managed-session-complete}
+
+A module loaded by a page served over HTTPS or localhost.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ \{ connect}\OperatorTok{,}\NormalTok{ createAuthorIdentity}\OperatorTok{,}\NormalTok{ regionNameForLatLng \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol\textquotesingle{}}\OperatorTok{;}
+\ImportTok{import}\NormalTok{ \{ EnvironmentMonitor}\OperatorTok{,}\NormalTok{ attachBrowser}\OperatorTok{,}\NormalTok{ hiddenGraceMs}\OperatorTok{,}\NormalTok{ createManagedSession}\OperatorTok{,}
+\NormalTok{         makeMessage}\OperatorTok{,}\NormalTok{ readMessage}\OperatorTok{,}\NormalTok{ readSender \} }\ImportTok{from} \StringTok{\textquotesingle{}@axona/protocol/std\textquotesingle{}}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ BRIDGE   }\OperatorTok{=} \StringTok{\textquotesingle{}wss://testnet.axona.net\textquotesingle{}}\OperatorTok{;}
+\KeywordTok{const}\NormalTok{ location }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{lat}\OperatorTok{:} \FloatTok{38.0}\OperatorTok{,} \DataTypeTok{lng}\OperatorTok{:} \OperatorTok{{-}}\FloatTok{77.0}\NormalTok{ \}}\OperatorTok{;}
+\KeywordTok{const}\NormalTok{ topic    }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{region}\OperatorTok{:} \FunctionTok{regionNameForLatLng}\NormalTok{(location}\OperatorTok{.}\AttributeTok{lat}\OperatorTok{,}\NormalTok{ location}\OperatorTok{.}\AttributeTok{lng}\NormalTok{)}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}hello{-}world\textquotesingle{}}\NormalTok{ \}}\OperatorTok{;}
+\KeywordTok{const}\NormalTok{ author   }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{createAuthorIdentity}\NormalTok{(\{ }\DataTypeTok{persistAs}\OperatorTok{:} \StringTok{\textquotesingle{}myapp:author\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}  \CommentTok{// ONE author for every node}
+
+\KeywordTok{let}\NormalTok{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;}                 \CommentTok{// the current node, or null while off the mesh}
+\KeywordTok{const}\NormalTok{ seen }\OperatorTok{=} \KeywordTok{new} \BuiltInTok{Set}\NormalTok{()}\OperatorTok{;}          \CommentTok{// msgIds already shown: every new node replays history}
+
+\KeywordTok{const}\NormalTok{ onRow }\OperatorTok{=}\NormalTok{ (row) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+  \ControlFlowTok{if}\NormalTok{ (row}\OperatorTok{.}\AttributeTok{terminated} \OperatorTok{||}\NormalTok{ row}\OperatorTok{.}\AttributeTok{deleted} \OperatorTok{||}\NormalTok{ seen}\OperatorTok{.}\FunctionTok{has}\NormalTok{(row}\OperatorTok{.}\AttributeTok{msgId}\NormalTok{)) }\ControlFlowTok{return}\OperatorTok{;}
+\NormalTok{  seen}\OperatorTok{.}\FunctionTok{add}\NormalTok{(row}\OperatorTok{.}\AttributeTok{msgId}\NormalTok{)}\OperatorTok{;}
+  \BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(}\FunctionTok{readSender}\NormalTok{(row)}\OperatorTok{,} \FunctionTok{readMessage}\NormalTok{(row}\OperatorTok{.}\AttributeTok{message}\NormalTok{))}\OperatorTok{;}
+\NormalTok{\}}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ monitor }\OperatorTok{=} \KeywordTok{new} \FunctionTok{EnvironmentMonitor}\NormalTok{()}\OperatorTok{;}   \CommentTok{// no onLoss / onReady here: the session takes them over}
+\KeywordTok{const}\NormalTok{ session }\OperatorTok{=} \FunctionTok{createManagedSession}\NormalTok{(\{}
+\NormalTok{  monitor}\OperatorTok{,}
+  \CommentTok{// Mint a NEW node. Pass the signal. Return the PEER, not connect()\textquotesingle{}s result.}
+  \DataTypeTok{connect}\OperatorTok{:} \KeywordTok{async}\NormalTok{ (\{ signal \}) }\KeywordTok{=\textgreater{}}\NormalTok{ (}\ControlFlowTok{await} \FunctionTok{connect}\NormalTok{(\{ }\DataTypeTok{bridge}\OperatorTok{:}\NormalTok{ BRIDGE}\OperatorTok{,}\NormalTok{ location}\OperatorTok{,} \DataTypeTok{author}\OperatorTok{:} \KeywordTok{false}\OperatorTok{,}\NormalTok{ signal \}))}\OperatorTok{.}\AttributeTok{peer}\OperatorTok{,}
+  \CommentTok{// Synchronous. Drop every reference to the old node.}
+  \DataTypeTok{onStopSubscriptions}\OperatorTok{:}\NormalTok{ (\{ reason \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{ peer }\OperatorTok{=} \KeywordTok{null}\OperatorTok{;} \BuiltInTok{console}\OperatorTok{.}\FunctionTok{log}\NormalTok{(}\StringTok{\textquotesingle{}off the mesh:\textquotesingle{}}\OperatorTok{,}\NormalTok{ reason)}\OperatorTok{;}\NormalTok{ \}}\OperatorTok{,}
+  \CommentTok{// The session re{-}subscribes NOTHING. Do it here, for every new node.}
+  \DataTypeTok{onStartSubscriptions}\OperatorTok{:} \KeywordTok{async}\NormalTok{ (\{ }\DataTypeTok{peer}\OperatorTok{:}\NormalTok{ p \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+    \ControlFlowTok{await}\NormalTok{ p}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ onRow}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+\NormalTok{    peer }\OperatorTok{=}\NormalTok{ p}\OperatorTok{;}
+\NormalTok{  \}}\OperatorTok{,}
+  \DataTypeTok{onConnectError}\OperatorTok{:}\NormalTok{ (err) }\KeywordTok{=\textgreater{}} \BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(}\StringTok{\textquotesingle{}reconnect failed:\textquotesingle{}}\OperatorTok{,}\NormalTok{ err}\OperatorTok{.}\AttributeTok{code} \OperatorTok{??}\NormalTok{ err}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{,}
+  \DataTypeTok{onCloseError}\OperatorTok{:}\NormalTok{   (\{ report \}) }\KeywordTok{=\textgreater{}} \BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(}\StringTok{\textquotesingle{}old node did not close:\textquotesingle{}}\OperatorTok{,}\NormalTok{ report}\OperatorTok{.}\AttributeTok{closeError}\NormalTok{)}\OperatorTok{,}
+\NormalTok{\})}\OperatorTok{;}
+\FunctionTok{attachBrowser}\NormalTok{(monitor}\OperatorTok{,} \BuiltInTok{window}\OperatorTok{,} \BuiltInTok{document}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{hiddenGraceMs}\OperatorTok{:} \FunctionTok{hiddenGraceMs}\NormalTok{(}\BuiltInTok{window}\NormalTok{) \})}\OperatorTok{;}
+
+\ImportTok{export} \KeywordTok{async} \KeywordTok{function} \FunctionTok{send}\NormalTok{(text) \{}
+  \ControlFlowTok{if}\NormalTok{ (}\OperatorTok{!}\NormalTok{peer) }\ControlFlowTok{throw} \KeywordTok{new} \BuiltInTok{Error}\NormalTok{(}\StringTok{\textquotesingle{}off the mesh\textquotesingle{}}\NormalTok{)}\OperatorTok{;}
+  \ControlFlowTok{return}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pub}\NormalTok{(topic}\OperatorTok{,} \FunctionTok{makeMessage}\NormalTok{(text)}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}
+\NormalTok{\}}
+
+\ControlFlowTok{try}\NormalTok{ \{}
+  \KeywordTok{const}\NormalTok{ gen }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{start}\NormalTok{()}\OperatorTok{;}        \CommentTok{// null: the page may not serve now (hidden, offline)}
+  \CommentTok{// start() resolves BEFORE onStartSubscriptions has finished. Wait for it.}
+  \ControlFlowTok{if}\NormalTok{ (gen }\OperatorTok{!==} \KeywordTok{null} \OperatorTok{\&\&}\NormalTok{ (}\ControlFlowTok{await}\NormalTok{ session}\OperatorTok{.}\FunctionTok{whenRegistered}\NormalTok{(gen)) }\OperatorTok{===} \StringTok{\textquotesingle{}registered\textquotesingle{}}\NormalTok{) }\ControlFlowTok{await} \FunctionTok{send}\NormalTok{(}\StringTok{\textquotesingle{}hello from a browser\textquotesingle{}}\NormalTok{)}\OperatorTok{;}
+\NormalTok{\} }\ControlFlowTok{catch}\NormalTok{ (err) \{ }\BuiltInTok{console}\OperatorTok{.}\FunctionTok{error}\NormalTok{(err}\OperatorTok{.}\AttributeTok{code} \OperatorTok{===} \StringTok{\textquotesingle{}MESH\_UNREACHABLE\textquotesingle{}} \OperatorTok{?} \StringTok{\textquotesingle{}no WebRTC peer formed\textquotesingle{}} \OperatorTok{:}\NormalTok{ err)}\OperatorTok{;}\NormalTok{ \}}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{What the APPLICATION must do around a managed
+session}\label{what-the-application-must-do-around-a-managed-session}
+
+The session ends nodes and starts new ones. Everything else is yours:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Mint the new node in the \texttt{connect} callback.} Call
+  \texttt{connect()} there: a fresh node identity every time. Pass
+  \texttt{signal} through. Return the PEER.
+\item
+  \textbf{Drop the old node in \texttt{onStopSubscriptions}.} It is
+  synchronous. After it returns, no reference to the old peer or its
+  subscription handles is used.
+\item
+  \textbf{Re-subscribe in \texttt{onStartSubscriptions}.} The session
+  keeps no list of subscriptions and replays none. \texttt{start()}
+  resolves with the generation number before this callback has finished:
+  \texttt{await\ session.whenRegistered(gen)} says when it has.
+\item
+  \textbf{Dedupe by \texttt{msgId} across nodes.}
+  \texttt{since:\ \textquotesingle{}all\textquotesingle{}} on a new node
+  delivers the cached history again.
+\item
+  \textbf{Pass \texttt{hiddenGraceMs(window)} to
+  \texttt{attachBrowser}.} It is 30 s on a desktop browser and 0
+  elsewhere. Without it a hidden desktop tab leaves at once. A page
+  already hidden when attached gets no grace.
+\item
+  \textbf{Give the monitor no \texttt{onLoss} or \texttt{onReady}.} The
+  session replaces both. \texttt{onDiagnostic} still fires.
+\item
+  \textbf{Know that memory stress is Chromium only.} The heap ratio is
+  read from \texttt{performance.memory}. Safari and Firefox leave on
+  late timers alone.
+\item
+  \textbf{Handle a failed start.} \texttt{session.start()} and
+  \texttt{session.resume()} reject when \texttt{connect()} throws. A
+  reconnect the session began reports to \texttt{onConnectError}. The
+  session does not retry; call \texttt{session.resume()}.
+\item
+  \textbf{Handle \texttt{onCloseError}.} The old transport did not stop.
+  No replacement is dialled until a later \texttt{start()},
+  \texttt{resume()} or ready closes it.
+\item
+  \textbf{Keep one author key outside the session.} Authorship is per
+  call. Switching users never reconnects.
+\item
+  \textbf{Measure links from the transport.} Live links are
+  \texttt{transport.meshBoundCount()} on the transport
+  \texttt{connect()} returned. \texttt{peer.peers()} is routing-table
+  membership and stays non-zero after every channel has closed.
+\end{enumerate}
+
+\subsection{\texorpdfstring{\texttt{connect(opts)}}{connect(opts)}}\label{connectopts}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{const}\NormalTok{ \{ peer}\OperatorTok{,}\NormalTok{ author}\OperatorTok{,}\NormalTok{ nodeIdentity}\OperatorTok{,}\NormalTok{ transport}\OperatorTok{,}\NormalTok{ status}\OperatorTok{,}\NormalTok{ disconnect \} }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{connect}\NormalTok{(\{}
+  \DataTypeTok{bridge}\OperatorTok{:}   \StringTok{\textquotesingle{}wss://testnet.axona.net\textquotesingle{}}\OperatorTok{,}   \CommentTok{// required unless transport is injected}
+  \DataTypeTok{location}\OperatorTok{:}\NormalTok{ \{ lat}\OperatorTok{,}\NormalTok{ lng \}}\OperatorTok{,}                \CommentTok{// required unless nodeIdentity is injected}
+  \DataTypeTok{author}\OperatorTok{:}   \KeywordTok{true}\OperatorTok{,}                        \CommentTok{// true fresh · \textquotesingle{}key\textquotesingle{} persistAs · identity as{-}is · false none}
+  \DataTypeTok{ready}\OperatorTok{:}\NormalTok{    \{ }\DataTypeTok{timeoutMs}\OperatorTok{:} \DecValTok{10\_000}\NormalTok{ \}}\OperatorTok{,}       \CommentTok{// forwarded to peer.ready(); false skips the wait}
+  \DataTypeTok{allowBridgeOnly}\OperatorTok{:} \KeywordTok{false}\OperatorTok{,}                \CommentTok{// true: no throw; status.initialBridgeOnly === true}
+\NormalTok{  signal}\OperatorTok{,}                                \CommentTok{// AbortSignal: rejects with AbortError and closes what was built}
+\NormalTok{\})}\OperatorTok{;}
+\end{Highlighting}
+\end{Shaded}
+
+The options read are
+\texttt{bridge,\ location,\ author,\ k,\ ready,\ allowBridgeOnly,\ transport,\ nodeIdentity,\ web,\ frameRegistry,\ signal}.
+Anything else is ignored without error: \texttt{domain},
+\texttt{persist}, \texttt{rootReplicas}, \texttt{maxPublishBytes} and
+\texttt{synaptomeMaintain} do NOTHING here.
+
+\texttt{status} is
+\texttt{\{\ ready,\ peers,\ ms,\ reason,\ initialBridgeOnly\ \}}, or
+\texttt{null} with \texttt{ready:\ false}. \texttt{reason} is
+\texttt{\textquotesingle{}minPeers\textquotesingle{}\ \textbar{}\ \textquotesingle{}stable\textquotesingle{}\ \textbar{}\ \textquotesingle{}timeout\textquotesingle{}\ \textbar{}\ \textquotesingle{}aborted\textquotesingle{}\ \textbar{}\ \textquotesingle{}stopped\textquotesingle{}}.
+\texttt{initialBridgeOnly} is a snapshot taken at connect; it never
+updates.
+
+Every error \texttt{connect()} throws carries \texttt{allocated} and
+\texttt{closed}. When \texttt{closed\ ===\ false} it also carries
+\texttt{closeError} and \texttt{cleanup()}: call
+\texttt{await\ err.cleanup()} before dialling again.
+
+\texttt{await\ disconnect()} runs \texttt{peer.leave()},
+\texttt{peer.stop()}, \texttt{transport.stop()}. One peer serves any
+number of authors. Reconnect only to change bridge.
+
+\subsection{Topics}\label{topics}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Field
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Type
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Meaning
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{region} & \texttt{\textquotesingle{}eagle\textquotesingle{}}
+\textbar{} \texttt{\textquotesingle{}0x89\textquotesingle{}} \textbar{}
+\texttt{137} & The region the topic lives in. Omitted: this node's own
+region, so two nodes in different regions derive DIFFERENT topics. Name
+it. \\
+\texttt{owner} & 64-hex author id & Namespaces the topic under an
+author. \\
+\texttt{name} & non-empty string & Required. \\
+\texttt{write} & \texttt{\textquotesingle{}open\textquotesingle{}}
+\textbar{} \texttt{\textquotesingle{}owner\textquotesingle{}} & No
+owner: always \texttt{\textquotesingle{}open\textquotesingle{}}. Owner
+present: defaults to
+\texttt{\textquotesingle{}owner\textquotesingle{}}. \\
+\end{longtable}
+}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{const}\NormalTok{ lobby }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{region}\OperatorTok{:} \StringTok{\textquotesingle{}eagle\textquotesingle{}}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}lobby\textquotesingle{}}\NormalTok{ \}}\OperatorTok{;}                                    \CommentTok{// anyone reads and writes}
+\KeywordTok{const}\NormalTok{ feed  }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{region}\OperatorTok{:} \StringTok{\textquotesingle{}eagle\textquotesingle{}}\OperatorTok{,} \DataTypeTok{owner}\OperatorTok{:}\NormalTok{ me}\OperatorTok{.}\AttributeTok{authorId}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}posts\textquotesingle{}}\NormalTok{ \}}\OperatorTok{;}                \CommentTok{// only the owner writes}
+\KeywordTok{const}\NormalTok{ inbox }\OperatorTok{=}\NormalTok{ \{ }\DataTypeTok{region}\OperatorTok{:} \StringTok{\textquotesingle{}eagle\textquotesingle{}}\OperatorTok{,} \DataTypeTok{owner}\OperatorTok{:}\NormalTok{ me}\OperatorTok{.}\AttributeTok{authorId}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}inbox\textquotesingle{}}\OperatorTok{,} \DataTypeTok{write}\OperatorTok{:} \StringTok{\textquotesingle{}open\textquotesingle{}}\NormalTok{ \}}\OperatorTok{;} \CommentTok{// anyone writes to me}
+\KeywordTok{const}\NormalTok{ id    }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{deriveTopicId}\NormalTok{(lobby)}\OperatorTok{;}   \CommentTok{// 66{-}hex read handle; region is REQUIRED here}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{sub}, \texttt{unsub}, \texttt{pull}, \texttt{pullOutcome},
+\texttt{metrics} and \texttt{isSeated} take a descriptor OR the 66-hex
+id. \texttt{pub}, \texttt{kill}, \texttt{host} and \texttt{unhost} take
+the descriptor only. Share the WHOLE descriptor in any invite, link or
+QR code.
+
+\subsection{Publish, subscribe,
+retract}\label{publish-subscribe-retract}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{const}\NormalTok{ msgId }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ message}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}   \CommentTok{// 64{-}hex; no ack}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ message}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ ANONYMOUS \})}\OperatorTok{;}              \CommentTok{// unsigned, cannot be killed}
+
+\KeywordTok{const}\NormalTok{ sub }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ (row) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+  \ControlFlowTok{if}\NormalTok{ (row}\OperatorTok{.}\AttributeTok{terminated}\NormalTok{) \{ }\CommentTok{/* topic ended; this subscription is stopped. sub again to continue */} \ControlFlowTok{return}\OperatorTok{;}\NormalTok{ \}}
+  \ControlFlowTok{if}\NormalTok{ (row}\OperatorTok{.}\AttributeTok{deleted}\NormalTok{)    \{ }\CommentTok{/* retraction: drop row.msgId */} \ControlFlowTok{return}\OperatorTok{;}\NormalTok{ \}}
+  \CommentTok{// row: \{ msgId, seq, ts, topic, message, signerPubkey?, signature? \}}
+\NormalTok{\}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}all\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+
+\ControlFlowTok{await}\NormalTok{ sub}\OperatorTok{.}\FunctionTok{stop}\NormalTok{()}\OperatorTok{;}                      \CommentTok{// this handle}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{unsub}\NormalTok{(topic)}\OperatorTok{;}               \CommentTok{// every local handle → \{ ok: true, removed \}}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{kill}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ msgId}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}   \CommentTok{// → \{ ok: true \} ALWAYS}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{since}: omitted = live only ·
+\texttt{\textquotesingle{}latest\textquotesingle{}} = newest cached,
+then live · \texttt{\textquotesingle{}all\textquotesingle{}} = cached
+history, then live · a ms timestamp = newer than it.
+\texttt{\{\ standing:\ true\ \}} asks the root for a standing lease on
+the topic. Roots honour it only when run with the standing lease on,
+which is OFF by default.
+
+Handler rows:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Row
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Fields
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+message &
+\texttt{msgId,\ seq,\ ts,\ topic:\ \{\ region,\ owner,\ name,\ write\ \},\ message},
+and when signed \texttt{signerPubkey,\ signature} \\
+retraction & \texttt{\{\ deleted:\ true,\ msgId,\ topic,\ ts,\ seq\ \}}
+--- no \texttt{message} \\
+termination &
+\texttt{\{\ terminated:\ true,\ generation,\ topic,\ ts,\ seq\ \}} ---
+no \texttt{message}, no \texttt{msgId} \\
+\end{longtable}
+}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{row.ts} and \texttt{row.seq} are the ROOT's stamp and counter.
+  Order by them. Recency comes from \texttt{row.ts}, never from the
+  arrival time.
+\item
+  \texttt{row.signerPubkey} is the author id. Absent means anonymous.
+\item
+  \texttt{msgId} is \texttt{sha256} of
+  \texttt{\{\ publisher,\ message\ \}}. The same author publishing the
+  same body gets the same \texttt{msgId}. Add a nonce for distinct ids.
+\item
+  A handler sees each \texttt{msgId} once. Subscribing again with
+  \texttt{since:\ \textquotesingle{}all\textquotesingle{}} delivers the
+  history again, and so does a republish after a kill.
+\item
+  \texttt{kill} resolves \texttt{\{\ ok:\ true\ \}} once dispatched. A
+  kill signed by a key that did not sign the message is dropped by the
+  root and the caller is NOT told. \texttt{KILL\_SIGN\_FAILED} means
+  \texttt{signWith} is missing or is not an author identity.
+\item
+  The kernel resends a publish by itself. Application code does not
+  retry.
+\end{itemize}
+
+\subsection{Reads without subscribing}\label{reads-without-subscribing}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{const}\NormalTok{ env  }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pull}\NormalTok{(msgId}\OperatorTok{,}\NormalTok{ \{ topic}\OperatorTok{,} \DataTypeTok{timeoutMs}\OperatorTok{:} \DecValTok{1000}\NormalTok{ \})}\OperatorTok{;}   \CommentTok{// that message, or null}
+\KeywordTok{const}\NormalTok{ last }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pull}\NormalTok{(}\KeywordTok{null}\OperatorTok{,}\NormalTok{  \{ topic \})}\OperatorTok{;}                    \CommentTok{// the newest, or null}
+\KeywordTok{const}\NormalTok{ out  }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pullOutcome}\NormalTok{(msgId}\OperatorTok{,}\NormalTok{ \{ topic \})}\OperatorTok{;}
+\CommentTok{// \{ kind: \textquotesingle{}response\textquotesingle{}, envelope \} | \{ kind: \textquotesingle{}response\textquotesingle{}, envelope: null \}}
+\CommentTok{// | \{ kind: \textquotesingle{}timeout\textquotesingle{}, timeoutMs \} | \{ kind: \textquotesingle{}invalid{-}response\textquotesingle{}, reason \} | \{ kind: \textquotesingle{}aborted\textquotesingle{} \}}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{pull} returns the full envelope (body at \texttt{env.message})
+or \texttt{null}. \texttt{null} means a holder had nothing OR nobody
+answered. Use \texttt{pullOutcome} when silence must not read as
+absence.
+
+\subsection{Messages other apps can read ---
+std/message}\label{messages-other-apps-can-read-stdmessage}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{pub}\NormalTok{(topic}\OperatorTok{,} \FunctionTok{makeMessage}\NormalTok{(}\StringTok{\textquotesingle{}hello\textquotesingle{}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{replyTo}\OperatorTok{:}\NormalTok{ id \})}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}
+\KeywordTok{const}\NormalTok{ text }\OperatorTok{=} \FunctionTok{readMessage}\NormalTok{(row}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{;}   \CommentTok{// a STRING, never \{ text \}}
+\KeywordTok{const}\NormalTok{ who  }\OperatorTok{=} \FunctionTok{readSender}\NormalTok{(row)}\OperatorTok{;}            \CommentTok{// first 8 hex of signerPubkey, or \textquotesingle{}(unknown)\textquotesingle{}}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{makeMessage(text,\ extra)} returns
+\texttt{\{\ v:\ 1,\ text:\ String(text),\ ...extra\ \}}. It validates
+nothing, and a key in \texttt{extra} named \texttt{v} or \texttt{text}
+overwrites the field. \texttt{readMessage} accepts that shape, a bare
+string, \texttt{\{\ message\ \}}, or any object (returned as JSON).
+axona-chat adds \texttt{handle}, \texttt{authorClass} and
+\texttt{replyTo}. It shows a message without them, unbadged, and lists a
+sender as present only when the body carries \texttt{authorClass}.
+
+\subsection{Files and images ---
+std/chunk}\label{files-and-images-stdchunk}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{const}\NormalTok{ \{ }\DataTypeTok{topic}\OperatorTok{:}\NormalTok{ t}\OperatorTok{,}\NormalTok{ fileId}\OperatorTok{,}\NormalTok{ n}\OperatorTok{,}\NormalTok{ msgIds}\OperatorTok{,}\NormalTok{ repaired \} }\OperatorTok{=}
+  \ControlFlowTok{await} \FunctionTok{publishChunkedBytes}\NormalTok{(peer}\OperatorTok{,}\NormalTok{ bytes }\CommentTok{/* Uint8Array */}\OperatorTok{,}\NormalTok{ \{}
+\NormalTok{    topic}\OperatorTok{,} \DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author}\OperatorTok{,} \DataTypeTok{name}\OperatorTok{:} \StringTok{\textquotesingle{}photo.jpg\textquotesingle{}}\OperatorTok{,} \DataTypeTok{mime}\OperatorTok{:} \StringTok{\textquotesingle{}image/jpeg\textquotesingle{}}\OperatorTok{,} \DataTypeTok{meta}\OperatorTok{:}\NormalTok{ \{ }\DataTypeTok{any}\OperatorTok{:} \StringTok{\textquotesingle{}json\textquotesingle{}}\NormalTok{ \}}\OperatorTok{,}
+\NormalTok{  \})}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ file }\OperatorTok{=} \ControlFlowTok{await} \FunctionTok{receiveChunkedBytes}\NormalTok{(peer}\OperatorTok{,}\NormalTok{ topic}\OperatorTok{,}\NormalTok{ \{}
+  \DataTypeTok{timeoutMs}\OperatorTok{:} \DecValTok{30\_000}\OperatorTok{,}
+  \DataTypeTok{onProgress}\OperatorTok{:}\NormalTok{ (\{ id}\OperatorTok{,}\NormalTok{ have}\OperatorTok{,}\NormalTok{ total \}) }\KeywordTok{=\textgreater{}}\NormalTok{ \{\}}\OperatorTok{,}
+\NormalTok{\})}\OperatorTok{;}
+\CommentTok{// file: \{ bytes, name, mime, size, meta, id, msgIds \}}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{receiveChunkedBytes} returns a PROMISE of the first file to
+complete and REJECTS on timeout. There is no \texttt{onComplete} option.
+\texttt{publishChunkedBytes} throws when the transfer needs more than
+\texttt{cacheSize} (1,024) messages: about 10.5 MiB at the default 15
+KiB message size (\texttt{DEFAULT\_MAX\_MESSAGE\_BYTES}). For a stream
+of files on one topic use \texttt{createReassembler} (Reference §17).
+
+\subsection{Lifecycle}\label{lifecycle}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{peer}\OperatorTok{.}\AttributeTok{nodeId}                       \CommentTok{// 66{-}hex id of THIS node. A new peer has a new id. Never store it.}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{isSeated}\NormalTok{(topic)        }\CommentTok{// true once this node\textquotesingle{}s subscription is attached (or it is the root)}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{leave}\NormalTok{(\{ }\DataTypeTok{hardDeadlineMs}\OperatorTok{:} \DecValTok{1500}\NormalTok{ \})   }\CommentTok{// graceful; resolves with a report when the transport stopped}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{closeUrgent}\NormalTok{()          }\CommentTok{// local close, sends nothing: freeze, offline, wake from sleep}
+\ControlFlowTok{await} \FunctionTok{disconnect}\NormalTok{()                }\CommentTok{// from connect(): leave + stop + transport.stop}
+\end{Highlighting}
+\end{Shaded}
+
+\texttt{leave()} reports
+\texttt{\{\ handoff,\ rolesAtStart,\ notifySent,\ hardDeadlineMs,\ wireMs,\ closed,\ elapsedMs\ \}}.
+\texttt{handoff} is
+\texttt{\textquotesingle{}none\textquotesingle{}\ \textbar{}\ \textquotesingle{}completed\textquotesingle{}\ \textbar{}\ \textquotesingle{}partial-timeout\textquotesingle{}\ \textbar{}\ \textquotesingle{}failed\textquotesingle{}\ \textbar{}\ \textquotesingle{}not-started\textquotesingle{}}.
+\texttt{closed\ ===\ false} means the transport did not stop: do not
+dial a replacement beside it. \texttt{closeUrgent()} reports
+\texttt{\{\ handoff:\ \textquotesingle{}skipped-urgent\textquotesingle{},\ rolesAtStart,\ pullsAborted,\ closed,\ elapsedMs\ \}}.
+Neither throws.
+
+\subsection{Other calls (full options in the
+Reference)}\label{other-calls-full-options-in-the-reference}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\KeywordTok{const}\NormalTok{ m }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{metrics}\NormalTok{(topic)}\OperatorTok{;}                    \CommentTok{// \{ current\_count, seq, subscribers, bytes, publishes, ts, signer, cohortSize, stale \}}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{sub}\NormalTok{(}\FunctionTok{metricTopic}\NormalTok{(}\ControlFlowTok{await} \FunctionTok{deriveTopicId}\NormalTok{(topic))}\OperatorTok{,}\NormalTok{ (row) }\KeywordTok{=\textgreater{}}\NormalTok{ \{}
+  \KeywordTok{const}\NormalTok{ snap }\OperatorTok{=} \BuiltInTok{JSON}\OperatorTok{.}\FunctionTok{parse}\NormalTok{(row}\OperatorTok{.}\AttributeTok{message}\NormalTok{)}\OperatorTok{;}                 \CommentTok{// a JSON STRING}
+\NormalTok{\}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{since}\OperatorTok{:} \StringTok{\textquotesingle{}latest\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+
+\KeywordTok{const}\NormalTok{ reply }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{send}\NormalTok{(nodeIdHex}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{any}\OperatorTok{:} \StringTok{\textquotesingle{}json\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}   \CommentTok{// RPC to a connected node}
+\NormalTok{peer}\OperatorTok{.}\FunctionTok{notify}\NormalTok{(nodeIdHex}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{any}\OperatorTok{:} \StringTok{\textquotesingle{}json\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}                     \CommentTok{// fire{-}and{-}forget}
+\NormalTok{peer}\OperatorTok{.}\FunctionTok{onMessage}\NormalTok{(}\KeywordTok{async}\NormalTok{ (fromNodeIdHex}\OperatorTok{,}\NormalTok{ message) }\KeywordTok{=\textgreater{}}\NormalTok{ (\{ }\DataTypeTok{ok}\OperatorTok{:} \KeywordTok{true}\NormalTok{ \}))}\OperatorTok{;}   \CommentTok{// ONE handler}
+
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{setAuthorClass}\NormalTok{(}\StringTok{\textquotesingle{}agent\textquotesingle{}}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author}\OperatorTok{,} \DataTypeTok{label}\OperatorTok{:} \StringTok{\textquotesingle{}my{-}bot\textquotesingle{}}\NormalTok{ \})}\OperatorTok{;}
+\KeywordTok{const}\NormalTok{ c }\OperatorTok{=} \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{getAuthorClass}\NormalTok{(authorId)}\OperatorTok{;}
+\CommentTok{// \{ class, operator, operatorVerified, label, ts, author \}; unknown → \{ class: \textquotesingle{}unstated\textquotesingle{}, operator: null, operatorVerified: false \}}
+\end{Highlighting}
+\end{Shaded}
+
+Author classes:
+\texttt{\textquotesingle{}agent\textquotesingle{}\ \textbar{}\ \textquotesingle{}human\textquotesingle{}\ \textbar{}\ \textquotesingle{}service\textquotesingle{}\ \textbar{}\ \textquotesingle{}instrument\textquotesingle{}\ \textbar{}\ \textquotesingle{}bridge\textquotesingle{}\ \textbar{}\ \textquotesingle{}relay\textquotesingle{}}.
+Absence reads \texttt{\textquotesingle{}unstated\textquotesingle{}},
+never \texttt{\textquotesingle{}human\textquotesingle{}}. An AI that
+publishes on its own declares
+\texttt{\textquotesingle{}agent\textquotesingle{}}. Both calls use a
+topic in region \texttt{\textquotesingle{}eagle\textquotesingle{}}, so a
+node elsewhere can get \texttt{REGION\_UNPOPULATED} from them.
+
+Metrics are published on demand: subscribing to the metric topic turns
+them on. A snapshot is published every 20 s (\texttt{METRICS\_PUB\_MS})
+and stops 70 s after the last subscriber (\texttt{METRICS\_LEASE\_MS}).
+\texttt{stale:\ true} from the one-shot means no snapshot arrived in its
+1.5 s window. Silence is UNKNOWN, not zero. Metrics are unauthenticated
+counts: never a security input.
+
+\textbf{\texttt{peer.host(topic)} is NOT a way to keep a topic alive.}
+It throws \texttt{ROLE\_OUT\_OF\_REGION} when the topic is in another
+region and \texttt{HOST\_NOT\_IN\_NEIGHBOURHOOD} when enough known nodes
+are closer to the topic's address than this node. Hosting is decided by
+ADDRESS, never by ownership or interest. \texttt{peer.host()} with no
+argument hosts whatever lands near this node: that is what a relay runs.
+An application does not call either.
+
+\subsection{Errors an application meets
+first}\label{errors-an-application-meets-first}
+
+Switch on \texttt{err.code}. The full table is Reference §14.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Code
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+From
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Fix
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{MESH\_UNREACHABLE} & \texttt{connect} & No WebRTC peer in
+\texttt{ready.timeoutMs}. Report it, or pass
+\texttt{allowBridgeOnly:\ true}. \\
+\texttt{REGION\_UNPOPULATED} & \texttt{pub} \texttt{sub} \texttt{pull}
+\texttt{pullOutcome} & No live node found in the topic's region. Use a
+populated region. \\
+\texttt{PUBLISH\_NO\_PUBLISH\_IDENTITY} & \texttt{pub}
+\texttt{setAuthorClass} & Pass \texttt{\{\ signWith\ \}}. \\
+\texttt{PUBLISH\_INVALID\_TOPIC} & every topic call & Not a descriptor,
+empty \texttt{name}, unknown region, or a bare id passed to
+\texttt{pub}/\texttt{kill}/\texttt{host}. \\
+\texttt{WRITE\_POLICY\_VIOLATION} & \texttt{pub} & Signer is not the
+owner of a \texttt{write:\ \textquotesingle{}owner\textquotesingle{}}
+topic. \\
+\texttt{PUBLISH\_PAYLOAD\_TOO\_LARGE} & \texttt{pub} & Over
+\texttt{WIRE\_BODY\_MAX}. Chunk it. \\
+\texttt{PUBLISH\_SIGN\_FAILED} & \texttt{pub} & \texttt{signWith} is not
+an author identity, or the body is not JSON-serializable (a cycle, a
+BigInt). \\
+\texttt{KILL\_INVALID\_MSGID} / \texttt{KILL\_SIGN\_FAILED} &
+\texttt{kill} & Not 64 lowercase hex / \texttt{signWith} missing or not
+an author identity. \\
+\texttt{ROLE\_OUT\_OF\_REGION} / \texttt{HOST\_NOT\_IN\_NEIGHBOURHOOD} &
+\texttt{host(topic)} & Do not host by interest. \\
+\texttt{UPGRADE\_REQUIRED} (close 4426) & bridge handshake & Install the
+tag the bridge runs. \\
+\texttt{AbortError} (\texttt{err.name}) & \texttt{connect} with
+\texttt{signal} & Cancelled. Read \texttt{err.closed}. \\
+\end{longtable}
+}
+
+\subsection{DO NOT}\label{do-not}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Wrong
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Right
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{await\ connect(...)} with no \texttt{try}, expecting
+\texttt{status.ready\ ===\ false} &
+\texttt{try\ \{\ ...\ \}\ catch\ (e)\ \{\ if\ (e.code\ ===\ \textquotesingle{}MESH\_UNREACHABLE\textquotesingle{})\ ...\ \}} \\
+\texttt{connect(\{\ domain,\ persist,\ maxPublishBytes,\ rootReplicas\ \})}
+& Those are ignored. Only the eleven options above are read. \\
+\texttt{npm\ install\ ...axona-protocol} alone, in Node & Add
+\texttt{node-datachannel}. \\
+\texttt{connect(\{\ author:\ \textquotesingle{}key\textquotesingle{}\ \})}
+in Node, expecting a durable key &
+\texttt{createAuthorIdentity(\{\ persistAs,\ store:\ \{\ get,\ set\ \}\ \})},
+then \texttt{author:\ thatIdentity} \\
+\texttt{peer.pub(\textquotesingle{}lobby\textquotesingle{},\ msg)} &
+\texttt{peer.pub(\{\ region:\ \textquotesingle{}eagle\textquotesingle{},\ name:\ \textquotesingle{}lobby\textquotesingle{}\ \},\ msg,\ \{\ signWith\ \})} \\
+\texttt{peer.kill(msgId)} &
+\texttt{peer.kill(topic,\ msgId,\ \{\ signWith\ \})} \\
+\texttt{if\ (!(await\ peer.kill(...)).ok)\ ...} & \texttt{kill} always
+resolves \texttt{\{\ ok:\ true\ \}}. Confirm by the \texttt{deleted}
+row. \\
+\texttt{const\ \{\ text\ \}\ =\ readMessage(row.message)} &
+\texttt{const\ text\ =\ readMessage(row.message)} \\
+\texttt{receiveChunkedBytes(peer,\ topic,\ \{\ onComplete\ \})} &
+\texttt{const\ file\ =\ await\ receiveChunkedBytes(peer,\ topic,\ \{\ timeoutMs,\ onProgress\ \})} \\
+\texttt{onProgress:\ (\{\ received,\ total\ \})} &
+\texttt{onProgress:\ (\{\ id,\ have,\ total\ \})} \\
+\texttt{import\ ...\ from\ \textquotesingle{}@axona/protocol/std/chunk\textquotesingle{}}
+& \texttt{\textquotesingle{}@axona/protocol/std\textquotesingle{}} or
+\texttt{\textquotesingle{}@axona/protocol/std/chunk.js\textquotesingle{}} \\
+One publish of 100 KB; ``the limit is 16 KiB / 256 KB'' &
+\texttt{WIRE\_BODY\_MAX} (61,440 bytes in the frame). Chunk above it. \\
+\texttt{region:\ \textquotesingle{}eucentral\textquotesingle{}},
+\texttt{\textquotesingle{}uknorth\textquotesingle{}}, an invented name
+(unknown region: throws) & \texttt{regionNameForLatLng(lat,\ lng)} or a
+name from \texttt{CANONICAL\_REGIONS} \\
+\texttt{peer.host(myTopic)} to keep my topic alive & Nothing. Roots are
+chosen by address. Relays run \texttt{peer.host()}. \\
+\texttt{if\ (row.deleted)\ return;} as the only guard & Guard
+\texttt{row.terminated} too: that row has no \texttt{message} and no
+\texttt{msgId}. \\
+\texttt{await\ verifyEnvelope(row)} on a delivered row & It returns
+\texttt{bad\_signature} for a signed row: delivery replaced \texttt{ts}
+and \texttt{seq}. Verify
+\texttt{await\ peer.pull(row.msgId,\ \{\ topic\ \})}, and require
+\texttt{.ok}, \texttt{.signed} and the same \texttt{msgId}. \\
+\texttt{if\ (!(await\ verifyEnvelope(env)))} & The result is an object.
+Test \texttt{.ok}. \\
+A watchdog on \texttt{peer.peers().length} &
+\texttt{transport.meshBoundCount()} inside a managed session \\
+Saving \texttt{peer.nodeId} or a node identity for the next run & A node
+id lives as long as its peer. Persist the author key only. \\
+\texttt{new\ EnvironmentMonitor(\{\ onLoss,\ onReady\ \})} plus a
+session & The session replaces both handlers. \\
+\texttt{connect:\ async\ ()\ =\textgreater{}\ await\ connect(...)} in a
+session & Return \texttt{.peer}, and pass \texttt{signal}. \\
+Reconnecting to switch user & One peer, many authors: vary
+\texttt{\{\ signWith\ \}}. \\
+\texttt{const\ body\ =\ await\ peer.pull(...)} used as the payload &
+\texttt{(await\ peer.pull(...))?.message} \\
+Treating \texttt{pull()\ ===\ null} as ``the topic is empty'' &
+\texttt{pullOutcome()} separates a timeout from an empty answer. \\
+Presence from arrival time & Presence from \texttt{row.ts}, on a
+live-only subscription (omit \texttt{since}). \\
+\texttt{process.exit()} right after \texttt{pub} &
+\texttt{await\ disconnect()} first. \\
+A decryption key derived from an author id & Author ids are public. The
+kernel signs; it does not encrypt. \\
+A made-up topic id when derivation throws & Surface the error. \\
+\texttt{peer.unpub(...)}, \texttt{peer.touch(...)} to extend a hold &
+\texttt{unpub} is gone. \texttt{touch} does nothing. Republish to keep a
+message. \\
+\end{longtable}
+}
+
+\subsection{Verify with two clients}\label{verify-with-two-clients}
+
+One client proves nothing: your own state renders on your own screen.
+Before calling an application done, with two browsers or profiles:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  A message sent from A renders on B.
+\item
+  A kills its message and it disappears on B.
+\item
+  B joins a topic through the application's own share surface and sees
+  A's content. An empty topic on B means the shared descriptor was
+  partial.
+\item
+  A freshly started client shows no departed party as present.
+\item
+  Switching user does not reconnect.
+\item
+  Hide A's tab past the grace, show it again: A returns as a new node,
+  its subscriptions are back, and nothing is shown twice.
+\item
+  Run it in a Chromium browser AND in Firefox.
+\end{enumerate}
+
+\subsection{Troubleshooting}\label{troubleshooting}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{\texttt{connect()} throws \texttt{MESH\_UNREACHABLE}} → the
+  network blocks WebRTC, or no peer answered in
+  \texttt{ready.timeoutMs}. Raise the timeout, or accept bridge-only
+  with \texttt{allowBridgeOnly:\ true}.
+\item
+  \textbf{\texttt{connect()} throws a \texttt{TypeError} naming
+  \texttt{node-datachannel}} → install it.
+\item
+  \textbf{\texttt{REGION\_UNPOPULATED}} → the topic's region has no live
+  node this node could find. Use the node's own region or another
+  populated one.
+\item
+  \textbf{Connected, nothing arrives} → the two sides derived different
+  topic ids. Compare the descriptors field by field, an omitted
+  \texttt{region} included.
+\item
+  \textbf{A subscription went quiet after a \texttt{terminated} row} →
+  subscribe again.
+\item
+  \textbf{The same history appears twice after a tab returns} → dedupe
+  by \texttt{msgId}.
+\item
+  \textbf{\texttt{{[}object\ Object{]}} or \texttt{undefined} where text
+  belongs} → \texttt{readMessage} returns a string.
+\item
+  \textbf{Identity resets on reload} → the author key was not persisted.
+\item
+  \textbf{Close code 4426} → kernel and bridge disagree. Install the
+  bridge's tag.
+\item
+  \textbf{Firefox only, ``ICE failed'', no peers on a dev server}
+  (field-observed) → the page is served from IPv6 loopback. Bind the dev
+  server to IPv4 loopback.
+\item
+  \textbf{Bundler cannot resolve \texttt{node-datachannel/polyfill}}
+  (field-observed) → alias it to an empty module for browser builds.
+  After changing the kernel pin, clear the bundler's dependency cache.
+\end{itemize}
+
+\subsection{Networks}\label{networks}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Bridge
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Testnet & \texttt{wss://testnet.axona.net} \\
+Production & \texttt{wss://bridge.axona.net} and
+\texttt{wss://bridge-west.axona.net} (federated) \\
+\end{longtable}
+}
+
+Testnet and production are separate networks. A node joins one.
+\texttt{GET\ /healthz} on a bridge reports the kernel it runs. Each tab
+is its own node.
+
+\emph{End of tier 1. Tier 2, \url{Axona-AI-Reference-v4.176.1.md}, holds
+every option, the full error table, the standard library in full, the
+timing constants and the MCP tools. For people: Quick-Start-v4.176.1.md,
+Axona-Programmer-Guide-v4.176.1.md, Axona-API-Reference-v4.176.1.md,
+Axona-Services-Guide-v4.176.1.md.}
+
+\end{document}

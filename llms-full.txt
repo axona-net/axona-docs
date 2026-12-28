@@ -1,1097 +1,1643 @@
-# Axona Protocol — llms-full (kernel 4.38.0)
+# Axona Protocol — llms-full (kernel 4.176.1)
 
 Complete AI-facing corpus: the Grounding file (tier 1: hard rules +
 canonical patterns) followed by the AI Reference (tier 2: full API
 surface + behavioral model). Generated from the canonical markdown in
 programmer-guide/ — do not edit here.
 
-# Axona AI Grounding — kernel 4.38.0
+# Axona AI Grounding — kernel 4.176.1
 
-This file is the complete, self-contained grounding for an AI system building
-an application on the Axona protocol. It matches the network it targets:
-**kernel 4.38.0 / wire 4.0, deployed on testnet (`wss://testnet.axona.net`)**.
-Everything below is exact and current; nothing outside this file is required.
-If this version does not match the bridge you are connecting to, request the
-matching grounding file.
+Kernel 4.176.1 · wire 4.0 · 2026-12-28 · tier 1 of 2.
+Tier 2: [Axona-AI-Reference-v4.176.1.md](programmer-guide/Axona-AI-Reference-v4.176.1.md).
 
-**Division of authority.** You will usually build from an application design
-document *plus* this file. The design document is the authority on **what** to
-build; this file is the sole authority on **how every protocol call is
-shaped.** When a design document names a protocol operation in prose ("issues
-a kill for that message", "subscribes to the feed"), that prose never licenses
-a guessed signature — the call shape comes from here, exactly. The most
-expensive bug yet observed in a generated Axona app came from inferring an
-API's arguments from design-doc prose.
+What must an AI system know to write a correct Axona application? This file:
+the rules, the canonical calls, and two complete programs. Keep it in context
+for ANY Axona work. It stands alone. Tier 2 holds the full options, every
+error code and the timing constants.
+
+> **Corrections.** Corrections made between releases of this document are
+> collected in [errata.md](programmer-guide/errata.md). Where the errata and this document
+> disagree, the errata is correct.
+
+If the bridge closes the socket with code 4426, this file does not match that
+network. Install the tag the bridge runs and load the grounding for that tag.
+
+**Division of authority.** A design document says WHAT to build. This file
+says how every protocol call is shaped. Prose such as "issues a kill for that
+message" never licenses a guessed signature. Copy the call from here.
 
 Axona is a serverless peer-to-peer pub/sub network. Every participant is a
-peer. Topics are addresses derived from descriptors; messages route to an
-emergent per-topic root and fan out through a distribution tree. There is no
-central server, message broker, or database.
+node. A topic is an address computed from a descriptor. A message routes to
+the topic's root, a node chosen by address, and fans out to subscribers.
+There is no broker, no account and no database.
 
 ---
 
-## HARD RULES — violations cause silent failure or thrown errors
+## HARD RULES
 
-1. **A topic is a descriptor object, never a string.**
+1. **A topic is a descriptor object, never a name string.**
    `{ region?, owner?, name, write? }`. Publisher and subscriber must use
-   IDENTICAL fields — the topic ID is a pure hash of them. A mismatch (one
-   names `region`, the other omits it) means two different topics and **no
-   delivery, with no error**.
-2. **Every publish names its signer.** `peer.pub(topic, msg, { signWith })`
-   — `signWith` is an author identity or the `ANONYMOUS` sentinel. Omitting
-   it throws `PUBLISH_NO_PUBLISH_IDENTITY`. There is no default signer.
-3. **Two identities, never interchangeable.** The *node* identity
-   (`createNodeIdentity`) is the connection — it has a location and forms the
-   node ID; it NEVER signs content. The *author* identity
-   (`createAuthorIdentity`) signs content — it has NO location and NO node ID.
-4. **`await peer.ready()` before first pub/sub.** Publishing on a cold mesh
-   is survivable (the kernel retries) but unpredictable. `ready()` resolves
-   when the routing mesh is warm.
-5. **A publish returns no delivery acknowledgment — ever.** This is a privacy
-   invariant (author and transport identities must stay uncorrelated). To
-   confirm delivery, subscribe to the topic yourself and watch for your own
-   `msgId` to arrive.
-6. **Message payloads: 15 KB is the reliable cross-browser floor.** Hard
-   ceiling 256 KB, but anything over 15 KB may fail on real WebRTC channels.
-   For larger payloads use `std/chunk` (below), never a bigger single publish.
-7. **Messages expire.** Default hold ~24 h (48 h ceiling). Re-publishing the
-   identical payload from the same author yields the SAME msgId and refreshes
-   the hold (an upsert; subscribers are not re-notified). Axona is a live
-   messaging fabric, not permanent storage.
-8. **`kill` is the only retraction** and its signature is
-   `peer.kill(topic, msgId, { signWith })` — the **descriptor comes first**,
-   exactly like `pub`. `peer.kill(msgId)` (omitting the topic) is the most
-   common mistake observed in the field and throws. The kill must be signed
-   by the same author key that signed the original, and is best-effort
-   (receivers already holding the plaintext keep it). Anonymous messages
-   cannot be killed. `unpub` and `touch` do not exist in 4.x — do not call
-   them.
-9. **Persist the author key if user identity should survive restarts.**
-   `createAuthorIdentity({ persistAs: 'myapp:author' })` (browser
-   localStorage). Everything else (node identity, subscriptions) can be
-   ephemeral and re-created each run.
-10. **Node 20+ or a browser over HTTPS.** The kernel needs Web Crypto
-    (`crypto.subtle`) and ES modules. No build step, no bundler required.
-11. **An ephemeral publisher exits via `await peer.leave()`, never a bare
-    `process.exit()`.** A short-lived process (bot, script, one-shot job)
-    that publishes and dies immediately can take its message with it. Since
-    4.30.0 `leave()`'s drain holds until the published history has left the
-    node — `await peer.pub(...); await peer.leave();` is the durable
-    pattern. For a critical one-shot post, additionally confirm from an
-    INDEPENDENT fresh session (`pull(msgId)` or `sub` `since:'all'`).
+   IDENTICAL fields: the topic id is a hash of them. A mismatch is two topics
+   and NO delivery, with no error.
+2. **Every publish names its signer.** `peer.pub(topic, msg, { signWith })`.
+   `signWith` is an author identity or the `ANONYMOUS` sentinel. Omitting it
+   throws `PUBLISH_NO_PUBLISH_IDENTITY`. There is no default signer.
+3. **Two identities, never interchangeable.** The NODE identity is the
+   connection: it has a location, forms the node id, and never signs content.
+   The AUTHOR identity signs content: it has no location and no node id.
+4. **`connect()` THROWS when no mesh forms.** No WebRTC peer inside
+   `ready.timeoutMs` (default 10 s) throws `MESH_UNREACHABLE`. Catch it. It
+   does not resolve `{ ready: false }`.
+5. **A publish returns no delivery acknowledgment.** `pub` resolves with the
+   `msgId` once the message is handed to the mesh. To confirm delivery,
+   subscribe to the topic and watch for that `msgId`.
+6. **One publish fits one wire frame.** The signed envelope may cost at most
+   `WIRE_BODY_MAX` = 61,440 UTF-8 bytes inside a frame: the 64 KiB
+   `WIRE_FRAME_CEILING` less the 4 KiB `WIRE_FRAME_RESERVE`, measured after
+   the envelope is nested as a JSON string. Over it, `pub` throws
+   `PUBLISH_PAYLOAD_TOO_LARGE`. Files and images go through
+   `publishChunkedBytes`.
+7. **Messages expire.** A root holds a message 24 h (`TTL_MS`) and at most
+   1,024 messages or 16 MiB per topic (`CACHE_MAX`, `CACHE_BYTES`). Axona is
+   a live messaging fabric, NOT storage. An archive is the application's job.
+8. **`kill` takes the descriptor first:** `peer.kill(topic, msgId, { signWith })`.
+   `peer.kill(msgId)` throws. `unpub` does not exist. `touch` does nothing.
+9. **A topic's region must have a live node in it.** `pub`, `sub`, `pull`
+   and `pullOutcome` throw `REGION_UNPOPULATED` when this node finds none.
+   The guard is ON by default. A node inside the topic's region never gets
+   this error.
+10. **Region names are animal names.** `'eagle'` is `0x89`. Get a name from
+    `regionNameForLatLng(lat, lng)` or `CANONICAL_REGIONS`; validate one with
+    `resolveRegion(token) !== null`. Never invent one.
+11. **Persist the author key and nothing else.** In a browser:
+    `createAuthorIdentity({ persistAs: 'myapp:author' })` (localStorage). In
+    Node there is no default store: pass `{ persistAs, store: { get, set } }`
+    or the key is minted fresh on every run, silently. NEVER persist a node
+    identity or a node id.
+12. **Node needs `node-datachannel` installed.** `connect()` throws a
+    `TypeError` in Node without it. Node 20+. A browser needs HTTPS (or
+    localhost) for Web Crypto. `package.json` needs `"type": "module"`.
+13. **A short-lived publisher exits through `await disconnect()`** (or
+    `await peer.leave()`), never a bare `process.exit()`. The leave drains
+    unconfirmed publishes and hands off the topics this node roots.
+14. **A browser client runs inside a managed session.** A hidden, frozen,
+    offline or stressed tab leaves the mesh and returns as a NEW node. The
+    canonical pattern is `createManagedSession` + `EnvironmentMonitor` +
+    `attachBrowser`, below. Do not write a `peer.peers()` watchdog.
 
 ---
 
-## Install
+## Install and imports
 
 ```bash
-npm install github:axona-net/axona-protocol#v4.38.0
+npm install github:axona-net/axona-protocol#v4.176.1                  # browser app
+npm install github:axona-net/axona-protocol#v4.176.1 node-datachannel # Node
 ```
 
-`package.json` must contain `"type": "module"`.
-
 ```js
-import { connect } from '@axona/protocol/connect.js';   // the one-call bootstrap
-import {
-  AxonaPeer, AxonaDomain, NeuronNode, ANONYMOUS,
-  createNodeIdentity, createAuthorIdentity,
-  deriveTopicId, metricTopic, KERNEL_VERSION,
-} from '@axona/protocol';
-import { webTransport } from '@axona/protocol/transport/web/index.js';
-import { makeMessage, readMessage } from '@axona/protocol/std/message.js';
-import { publishChunkedBytes, receiveChunkedBytes } from '@axona/protocol/std/chunk.js';
+import { connect, ANONYMOUS, createAuthorIdentity, deriveTopicId, metricTopic,
+         regionNameForLatLng, resolveRegion, CANONICAL_REGIONS,
+         WIRE_BODY_MAX, KERNEL_VERSION } from '@axona/protocol';
+import { makeMessage, readMessage, readSender,
+         publishChunkedBytes, receiveChunkedBytes,
+         EnvironmentMonitor, attachBrowser, attachNode,
+         createManagedSession, hiddenGraceMs } from '@axona/protocol/std';
 ```
 
-## Canonical peer bootstrap (copy exactly)
+`connect` is exported from `@axona/protocol` AND from
+`@axona/protocol/connect.js`. They are the same function. `@axona/protocol/std`
+exports all five standard-library modules. Per-module paths need the
+extension: `@axona/protocol/std/chunk.js`. `@axona/protocol/std/chunk` does
+not resolve.
+
+## Program 1 — Node, complete
 
 ```js
-const { peer, author, status, disconnect } = await connect({
-  bridge:   'wss://testnet.axona.net',
-  location: { lat: 38.0, lng: -77.0 },   // the user's real location
-  author:   'myapp:author',              // string = durable (persistAs); true = ephemeral; false = none
+// package.json: { "type": "module" }
+// npm install github:axona-net/axona-protocol#v4.176.1 node-datachannel
+import { connect, regionNameForLatLng } from '@axona/protocol';
+import { makeMessage, readMessage, readSender } from '@axona/protocol/std';
+
+const location = { lat: 38.0, lng: -77.0 };            // the node's real location
+let built;
+try {
+  built = await connect({ bridge: 'wss://testnet.axona.net', location });
+} catch (err) {
+  console.error(err.code === 'MESH_UNREACHABLE' ? 'no WebRTC peer formed' : 'connect failed', err.message);
+  if (err.closed === false && typeof err.cleanup === 'function') await err.cleanup();
+  process.exit(1);
+}
+const { peer, author, disconnect } = built;             // author: a fresh key (author: true is the default)
+
+// A topic in this node's own region: the region guard cannot refuse it.
+const topic = { region: regionNameForLatLng(location.lat, location.lng), name: 'hello-world' };
+
+const seen = new Set();
+await peer.sub(topic, (row) => {
+  if (row.terminated) return;                            // the topic ended; this subscription is stopped
+  if (row.deleted) { seen.delete(row.msgId); return; }   // a retraction
+  seen.add(row.msgId);
+  console.log(readSender(row), readMessage(row.message));
+}, { since: 'all' });
+
+const msgId = await peer.pub(topic, makeMessage('hello from node'), { signWith: author });
+for (let i = 0; i < 100 && !seen.has(msgId); i++) await new Promise((r) => setTimeout(r, 100));
+console.log(seen.has(msgId) ? 'delivered' : 'not seen in 10 s');
+
+await disconnect();                                      // leave, then stop
+process.exit(0);
+```
+
+## Program 2 — browser, managed session, complete
+
+A module loaded by a page served over HTTPS or localhost.
+
+```js
+import { connect, createAuthorIdentity, regionNameForLatLng } from '@axona/protocol';
+import { EnvironmentMonitor, attachBrowser, hiddenGraceMs, createManagedSession,
+         makeMessage, readMessage, readSender } from '@axona/protocol/std';
+
+const BRIDGE   = 'wss://testnet.axona.net';
+const location = { lat: 38.0, lng: -77.0 };
+const topic    = { region: regionNameForLatLng(location.lat, location.lng), name: 'hello-world' };
+const author   = await createAuthorIdentity({ persistAs: 'myapp:author' });  // ONE author for every node
+
+let peer = null;                 // the current node, or null while off the mesh
+const seen = new Set();          // msgIds already shown: every new node replays history
+
+const onRow = (row) => {
+  if (row.terminated || row.deleted || seen.has(row.msgId)) return;
+  seen.add(row.msgId);
+  console.log(readSender(row), readMessage(row.message));
+};
+
+const monitor = new EnvironmentMonitor();   // no onLoss / onReady here: the session takes them over
+const session = createManagedSession({
+  monitor,
+  // Mint a NEW node. Pass the signal. Return the PEER, not connect()'s result.
+  connect: async ({ signal }) => (await connect({ bridge: BRIDGE, location, author: false, signal })).peer,
+  // Synchronous. Drop every reference to the old node.
+  onStopSubscriptions: ({ reason }) => { peer = null; console.log('off the mesh:', reason); },
+  // The session re-subscribes NOTHING. Do it here, for every new node.
+  onStartSubscriptions: async ({ peer: p }) => {
+    await p.sub(topic, onRow, { since: 'all' });
+    peer = p;
+  },
+  onConnectError: (err) => console.error('reconnect failed:', err.code ?? err.message),
+  onCloseError:   ({ report }) => console.error('old node did not close:', report.closeError),
 });
-// status: { ready, peers, ms, reason } — never rejects; ready:false on timeout
+attachBrowser(monitor, window, document, { hiddenGraceMs: hiddenGraceMs(window) });
+
+export async function send(text) {
+  if (!peer) throw new Error('off the mesh');
+  return peer.pub(topic, makeMessage(text), { signWith: author });
+}
+
+try {
+  const gen = await session.start();        // null: the page may not serve now (hidden, offline)
+  // start() resolves BEFORE onStartSubscriptions has finished. Wait for it.
+  if (gen !== null && (await session.whenRegistered(gen)) === 'registered') await send('hello from a browser');
+} catch (err) { console.error(err.code === 'MESH_UNREACHABLE' ? 'no WebRTC peer formed' : err); }
 ```
 
-Teardown: `await disconnect();`
+### What the APPLICATION must do around a managed session
 
-Options: `k` (routing set size, default 20), `ready` (forwarded to
-`peer.ready()`; `false` skips the wait), `transport`/`nodeIdentity`
-(injection for tests or custom stacks), `web` (extra webTransport options).
+The session ends nodes and starts new ones. Everything else is yours:
 
-### Alternative: manual assembly (custom transports / multiple peers)
+1. **Mint the new node in the `connect` callback.** Call `connect()` there: a
+   fresh node identity every time. Pass `signal` through. Return the PEER.
+2. **Drop the old node in `onStopSubscriptions`.** It is synchronous. After it
+   returns, no reference to the old peer or its subscription handles is used.
+3. **Re-subscribe in `onStartSubscriptions`.** The session keeps no list of
+   subscriptions and replays none. `start()` resolves with the generation
+   number before this callback has finished: `await
+   session.whenRegistered(gen)` says when it has.
+4. **Dedupe by `msgId` across nodes.** `since: 'all'` on a new node delivers
+   the cached history again.
+5. **Pass `hiddenGraceMs(window)` to `attachBrowser`.** It is 30 s on a
+   desktop browser and 0 elsewhere. Without it a hidden desktop tab leaves at
+   once. A page already hidden when attached gets no grace.
+6. **Give the monitor no `onLoss` or `onReady`.** The session replaces both.
+   `onDiagnostic` still fires.
+7. **Know that memory stress is Chromium only.** The heap ratio is read from
+   `performance.memory`. Safari and Firefox leave on late timers alone.
+8. **Handle a failed start.** `session.start()` and `session.resume()` reject
+   when `connect()` throws. A reconnect the session began reports to
+   `onConnectError`. The session does not retry; call `session.resume()`.
+9. **Handle `onCloseError`.** The old transport did not stop. No replacement
+   is dialled until a later `start()`, `resume()` or ready closes it.
+10. **Keep one author key outside the session.** Authorship is per call.
+    Switching users never reconnects.
+11. **Measure links from the transport.** Live links are
+    `transport.meshBoundCount()` on the transport `connect()` returned.
+    `peer.peers()` is routing-table membership and stays non-zero after
+    every channel has closed.
+
+## `connect(opts)`
 
 ```js
-const nodeIdentity = await createNodeIdentity({ lat: 38.0, lng: -77.0 });
-const author = await createAuthorIdentity({ persistAs: 'myapp:author' });
-const transport = webTransport({ bridgeUrl: 'wss://testnet.axona.net', identity: nodeIdentity });
-const node = new NeuronNode({ id: nodeIdentity.id, lat: 38.0, lng: -77.0 }); // hex id accepted (4.14+)
-node.transport = transport;
-const peer = new AxonaPeer({ domain: new AxonaDomain({ k: 20 }),
-                             node, nodeIdentity, transport });
-await transport.start(nodeIdentity.id);
-await peer.start();
-const status = await peer.ready();
+const { peer, author, nodeIdentity, transport, status, disconnect } = await connect({
+  bridge:   'wss://testnet.axona.net',   // required unless transport is injected
+  location: { lat, lng },                // required unless nodeIdentity is injected
+  author:   true,                        // true fresh · 'key' persistAs · identity as-is · false none
+  ready:    { timeoutMs: 10_000 },       // forwarded to peer.ready(); false skips the wait
+  allowBridgeOnly: false,                // true: no throw; status.initialBridgeOnly === true
+  signal,                                // AbortSignal: rejects with AbortError and closes what was built
+});
 ```
 
----
+The options read are `bridge, location, author, k, ready, allowBridgeOnly,
+transport, nodeIdentity, web, frameRegistry, signal`. Anything else is
+ignored without error: `domain`, `persist`, `rootReplicas`,
+`maxPublishBytes` and `synaptomeMaintain` do NOTHING here.
+
+`status` is `{ ready, peers, ms, reason, initialBridgeOnly }`, or `null` with
+`ready: false`. `reason` is `'minPeers' | 'stable' | 'timeout' | 'aborted' |
+'stopped'`. `initialBridgeOnly` is a snapshot taken at connect; it never
+updates.
+
+Every error `connect()` throws carries `allocated` and `closed`. When
+`closed === false` it also carries `closeError` and `cleanup()`: call
+`await err.cleanup()` before dialling again.
+
+`await disconnect()` runs `peer.leave()`, `peer.stop()`, `transport.stop()`.
+One peer serves any number of authors. Reconnect only to change bridge.
 
 ## Topics
 
-A topic descriptor: `{ region?, owner?, name, write? }`
-
 | Field | Type | Meaning |
 |---|---|---|
-| `region` | `'useast'` \| `'0x89'` \| `137` | Geographic cell the topic lives in. All three forms are equivalent. **Omitted → defaults to the publisher's own region** (co-located peers converge; cross-region readers must then know that region). Prefer explicit. |
-| `owner` | 64-hex Author ID \| absent | Namespaces the topic under an author. |
-| `name` | non-empty string | The human label. Required. |
-| `write` | `'open'` \| `'owner'` | Who may publish. **Defaults: no owner → `'open'`; owner present → `'owner'`.** |
-
-The three canonical shapes:
+| `region` | `'eagle'` \| `'0x89'` \| `137` | The region the topic lives in. Omitted: this node's own region, so two nodes in different regions derive DIFFERENT topics. Name it. |
+| `owner` | 64-hex author id | Namespaces the topic under an author. |
+| `name` | non-empty string | Required. |
+| `write` | `'open'` \| `'owner'` | No owner: always `'open'`. Owner present: defaults to `'owner'`. |
 
 ```js
-const lobby = { region: 'useast', name: 'lobby' };                       // open room: anyone reads/writes
-const feed  = { region: 'useast', owner: me.authorId, name: 'posts' };  // owner-only feed (write defaults 'owner')
-const inbox = { region: 'useast', owner: me.authorId, name: 'inbox', write: 'open' }; // anyone writes TO me
+const lobby = { region: 'eagle', name: 'lobby' };                                    // anyone reads and writes
+const feed  = { region: 'eagle', owner: me.authorId, name: 'posts' };                // only the owner writes
+const inbox = { region: 'eagle', owner: me.authorId, name: 'inbox', write: 'open' }; // anyone writes to me
+const id    = await deriveTopicId(lobby);   // 66-hex read handle; region is REQUIRED here
 ```
 
-- `await deriveTopicId(descriptor)` → 66-hex topic ID (a shareable read
-  handle). `sub`/`pull`/`metrics` accept a descriptor **or** this ID;
-  `pub` always needs the full descriptor.
-- Publishing to someone else's `write:'owner'` topic throws / is rejected at
-  the network with `WRITE_POLICY_VIOLATION`.
+`sub`, `unsub`, `pull`, `pullOutcome`, `metrics` and `isSeated` take a
+descriptor OR the 66-hex id. `pub`, `kill`, `host` and `unhost` take the
+descriptor only. Share the WHOLE descriptor in any invite, link or QR code.
 
-## Publish / subscribe
+## Publish, subscribe, retract
 
 ```js
-// Publish (signed). Returns the msgId (64-hex content hash). NO delivery ack.
-const msgId = await peer.pub(topic, message, { signWith: author });
-// message: any JSON-serializable value. Anonymous: { signWith: ANONYMOUS }.
+const msgId = await peer.pub(topic, message, { signWith: author });   // 64-hex; no ack
+await peer.pub(topic, message, { signWith: ANONYMOUS });              // unsigned, cannot be killed
 
-// Subscribe. handler receives an envelope for EVERY delivery, exactly once per msgId.
-const sub = await peer.sub(topic, (env) => {
-  if (env.deleted) { /* a retraction: drop env.msgId locally */ return; }
-  // env = { msgId, seq, ts, topic, message, signerPubkey?, signature? }
-  // env.signerPubkey is the author's ID (absent when anonymous)
+const sub = await peer.sub(topic, (row) => {
+  if (row.terminated) { /* topic ended; this subscription is stopped. sub again to continue */ return; }
+  if (row.deleted)    { /* retraction: drop row.msgId */ return; }
+  // row: { msgId, seq, ts, topic, message, signerPubkey?, signature? }
 }, { since: 'all' });
 
-// since options: omit = live only; 'latest' = newest cached + live;
-//                'all' = full cached history + live; <unix-ms number> = newer than.
-
-await sub.stop();          // stop this handle
-await peer.unsub(topic);   // stop ALL local subs for the topic + network unsubscribe
-
-// Retract (author-only, best-effort):
-await peer.kill(topic, msgId, { signWith: author });
-// Subscribers receive { deleted: true, msgId, topic } on their normal handler.
+await sub.stop();                      // this handle
+await peer.unsub(topic);               // every local handle → { ok: true, removed }
+await peer.kill(topic, msgId, { signWith: author });   // → { ok: true } ALWAYS
 ```
 
-Delivery semantics an app can rely on:
-- Exactly-once per `msgId` to each subscriber handler.
-- Publishing again with the identical payload + author = same `msgId` =
-  refresh, not a duplicate delivery.
-- Late subscribers with `since:'all'` receive cached history (bounded queue,
-  ~24 h) then the live tail.
-- The kernel retries a publish internally until it confirms placement; a
-  freshly-joined publisher gets an extra rapid burst. Your code does not retry.
+`since`: omitted = live only · `'latest'` = newest cached, then live ·
+`'all'` = cached history, then live · a ms timestamp = newer than it.
+`{ standing: true }` asks the root for a standing lease on the topic. Roots
+honour it only when run with the standing lease on, which is OFF by default.
+
+Handler rows:
+
+| Row | Fields |
+|---|---|
+| message | `msgId, seq, ts, topic: { region, owner, name, write }, message`, and when signed `signerPubkey, signature` |
+| retraction | `{ deleted: true, msgId, topic, ts, seq }` — no `message` |
+| termination | `{ terminated: true, generation, topic, ts, seq }` — no `message`, no `msgId` |
+
+- `row.ts` and `row.seq` are the ROOT's stamp and counter. Order by them.
+  Recency comes from `row.ts`, never from the arrival time.
+- `row.signerPubkey` is the author id. Absent means anonymous.
+- `msgId` is `sha256` of `{ publisher, message }`. The same author publishing
+  the same body gets the same `msgId`. Add a nonce for distinct ids.
+- A handler sees each `msgId` once. Subscribing again with `since: 'all'`
+  delivers the history again, and so does a republish after a kill.
+- `kill` resolves `{ ok: true }` once dispatched. A kill signed by a key that
+  did not sign the message is dropped by the root and the caller is NOT told.
+  `KILL_SIGN_FAILED` means `signWith` is missing or is not an author identity.
+- The kernel resends a publish by itself. Application code does not retry.
 
 ## Reads without subscribing
 
 ```js
-const env  = await peer.pull(msgId, { topic });        // exact message by content hash, or null
-const last = await peer.pull(null,  { topic });        // topic's newest (may be slightly stale — served by the nearest replica ON PURPOSE)
-if (env) use(env.message);                             // pull resolves the FULL ENVELOPE — the body is env.message
+const env  = await peer.pull(msgId, { topic, timeoutMs: 1000 });   // that message, or null
+const last = await peer.pull(null,  { topic });                    // the newest, or null
+const out  = await peer.pullOutcome(msgId, { topic });
+// { kind: 'response', envelope } | { kind: 'response', envelope: null }
+// | { kind: 'timeout', timeoutMs } | { kind: 'invalid-response', reason } | { kind: 'aborted' }
 ```
 
-`pull` resolves the same envelope shape `sub` delivers
-(`{ msgId, ts, seq, topic, message, signerPubkey?, signature? }`) or `null`.
-**Migration note:** kernels ≤ 4.28 resolved the bare body — code that uses
-the pull result directly as the payload predates 4.29 and must read
-`env.message`. If the strict newest matters, subscribe instead of polling
-`pull(null)`. A successful pull extends the message's hold a little.
+`pull` returns the full envelope (body at `env.message`) or `null`. `null`
+means a holder had nothing OR nobody answered. Use `pullOutcome` when silence
+must not read as absence.
 
-## Topic activity (metrics)
+## Messages other apps can read — std/message
 
 ```js
-const m = await peer.metrics(topic);   // one-shot: latest published snapshot
-// Live: subscribe to the derived metric topic
-const mt = metricTopic(await deriveTopicId(topic));    // -> a topic descriptor
-await peer.sub(mt, (env) => {
-  const snap = JSON.parse(env.message); // { topic, ts, subscribers, current_count, seq, ... }
+await peer.pub(topic, makeMessage('hello', { replyTo: id }), { signWith: author });
+const text = readMessage(row.message);   // a STRING, never { text }
+const who  = readSender(row);            // first 8 hex of signerPubkey, or '(unknown)'
+```
+
+`makeMessage(text, extra)` returns `{ v: 1, text: String(text), ...extra }`.
+It validates nothing, and a key in `extra` named `v` or `text` overwrites the
+field. `readMessage` accepts that shape, a bare string, `{ message }`, or any
+object (returned as JSON). axona-chat adds `handle`, `authorClass` and
+`replyTo`. It shows a message without them, unbadged, and lists a sender as
+present only when the body carries `authorClass`.
+
+## Files and images — std/chunk
+
+```js
+const { topic: t, fileId, n, msgIds, repaired } =
+  await publishChunkedBytes(peer, bytes /* Uint8Array */, {
+    topic, signWith: author, name: 'photo.jpg', mime: 'image/jpeg', meta: { any: 'json' },
+  });
+
+const file = await receiveChunkedBytes(peer, topic, {
+  timeoutMs: 30_000,
+  onProgress: ({ id, have, total }) => {},
+});
+// file: { bytes, name, mime, size, meta, id, msgIds }
+```
+
+`receiveChunkedBytes` returns a PROMISE of the first file to complete and
+REJECTS on timeout. There is no `onComplete` option. `publishChunkedBytes`
+throws when the transfer needs more than `cacheSize` (1,024) messages: about
+10.5 MiB at the default 15 KiB message size (`DEFAULT_MAX_MESSAGE_BYTES`). For a stream of files on one
+topic use `createReassembler` (Reference §17).
+
+## Lifecycle
+
+```js
+peer.nodeId                       // 66-hex id of THIS node. A new peer has a new id. Never store it.
+await peer.isSeated(topic)        // true once this node's subscription is attached (or it is the root)
+await peer.leave({ hardDeadlineMs: 1500 })   // graceful; resolves with a report when the transport stopped
+await peer.closeUrgent()          // local close, sends nothing: freeze, offline, wake from sleep
+await disconnect()                // from connect(): leave + stop + transport.stop
+```
+
+`leave()` reports `{ handoff, rolesAtStart, notifySent, hardDeadlineMs,
+wireMs, closed, elapsedMs }`. `handoff` is `'none' | 'completed' |
+'partial-timeout' | 'failed' | 'not-started'`. `closed === false` means the
+transport did not stop: do not dial a replacement beside it.
+`closeUrgent()` reports `{ handoff: 'skipped-urgent', rolesAtStart,
+pullsAborted, closed, elapsedMs }`. Neither throws.
+
+## Other calls (full options in the Reference)
+
+```js
+const m = await peer.metrics(topic);                    // { current_count, seq, subscribers, bytes, publishes, ts, signer, cohortSize, stale }
+await peer.sub(metricTopic(await deriveTopicId(topic)), (row) => {
+  const snap = JSON.parse(row.message);                 // a JSON STRING
 }, { since: 'latest' });
-```
 
-TIMING RULES (metrics are published ON DEMAND — the subscribe itself turns
-them on; there is no always-on publisher):
+const reply = await peer.send(nodeIdHex, { any: 'json' });   // RPC to a connected node
+peer.notify(nodeIdHex, { any: 'json' });                     // fire-and-forget
+peer.onMessage(async (fromNodeIdHex, message) => ({ ok: true }));   // ONE handler
 
-- First snapshot: at ROUTING LATENCY (~0.3 s typical; allow a few seconds
-  under churn) — the root answers the moment the lease arms, independent of
-  other users' publish/watch activity. Cadence: every ~20 s while subscribed.
-  Publishing stops ~70 s after the last metric subscriber leaves.
-- `peer.metrics()` (one-shot) normally succeeds within its 1.5 s default
-  window; `stale: true` means the answer didn't arrive in time (churn) —
-  retry or prefer the standing `sub()` form.
-- Render silence as UNKNOWN, never as zero: a `current_count: 0` snapshot is
-  the real "no activity" answer. Keep the subscription open in tests.
-
-Metrics are advisory (unauthenticated counts) — never a security input.
-
-## Direct messages (peer-to-peer, not pub/sub)
-
-```js
-const reply = await peer.send(targetNodeIdHex, { any: 'json' });  // RPC: awaits remote handler's return
-peer.notify(targetNodeIdHex, { any: 'json' });                    // fire-and-forget
-peer.onMessage(async (fromNodeIdHex, message) => { return { ok: true }; });
-```
-
-Target must be a currently-known peer (`peer.peers()` lists node IDs).
-Direct messages address a *node* (device/session), not an author.
-
-## Presence / introspection
-
-```js
-peer.peers()                 // -> ['<66-hex nodeId>', ...] currently in the routing table
-peer.onPeerJoin(id => {});   peer.onPeerLeave(id => {});
-peer.health()                // { nodeId, synaptomeSize, subscriptions, hosting, wireVersion, ... }
-peer.onLog('warn', (evt, data) => {});   peer.onError(err => {});
-peer.onUpgradeRequired(() => { /* show "please update" */ });
-```
-
-## Large payloads (files, images) — std/chunk
-
-```js
-// Sender: splits into signed sub-15KB chunks, publishes each.
-await publishChunkedBytes(peer, bytes /* Uint8Array */, {
-  topic, signWith: author,
-  meta: { filename: 'photo.jpg', mime: 'image/jpeg' },
-});
-// Receiver: reassembles complete payloads.
-await receiveChunkedBytes(peer, topic, {
-  onComplete: ({ bytes, meta }) => { /* whole file */ },
-  onProgress: ({ received, total }) => {},
-});
-```
-
-## Interoperable message bodies — std/message
-
-If other Axona apps may read your topic, wrap text bodies:
-
-```js
-await peer.pub(topic, makeMessage('hello', { customField: 1 }), { signWith: author });
-const { text } = readMessage(env.message);   // tolerant reader
-```
-
-## Serving without consuming — host
-
-```js
-await peer.host();        // host this node's keyspace neighborhood (relay mode)
-await peer.host(topic);   // host one topic: store + serve it without subscribing
-await peer.unhost(topic);
-```
-
-Use in long-running Node processes to keep topic history alive; browser apps
-rarely need it.
-
-## Agent legibility (recommended for AI-operated authors)
-
-```js
 await peer.setAuthorClass('agent', { signWith: author, label: 'my-bot' });
-const cls = await peer.getAuthorClass(someAuthorId); // { class:'agent'|'human'|'unstated', ... }
+const c = await peer.getAuthorClass(authorId);
+// { class, operator, operatorVerified, label, ts, author }; unknown → { class: 'unstated', operator: null, operatorVerified: false }
 ```
 
-An AI publishing as an autonomous agent SHOULD declare `'agent'`. It is
-voluntary provenance; absence reads as `'unstated'`, never `'human'`.
+Author classes: `'agent' | 'human' | 'service' | 'instrument' | 'bridge' |
+'relay'`. Absence reads `'unstated'`, never `'human'`. An AI that publishes
+on its own declares `'agent'`. Both calls use a topic in region `'eagle'`, so
+a node elsewhere can get `REGION_UNPOPULATED` from them.
 
----
+Metrics are published on demand: subscribing to the metric topic turns them
+on. A snapshot is published every 20 s (`METRICS_PUB_MS`) and stops 70 s
+after the last subscriber (`METRICS_LEASE_MS`). `stale: true` from the
+one-shot means no snapshot arrived in its 1.5 s window. Silence is UNKNOWN,
+not zero. Metrics are unauthenticated counts: never a security input.
 
-## Envelope shape (what handlers receive)
+**`peer.host(topic)` is NOT a way to keep a topic alive.** It throws
+`ROLE_OUT_OF_REGION` when the topic is in another region and
+`HOST_NOT_IN_NEIGHBOURHOOD` when enough known nodes are closer to the topic's
+address than this node. Hosting is decided by ADDRESS, never by ownership or
+interest. `peer.host()` with no argument hosts whatever lands near this node:
+that is what a relay runs. An application does not call either.
 
-```js
-{
-  msgId:        "<64-hex sha256(canonical({publisher, message}))>",
-  seq:          1716638400123,        // per-author monotonic
-  ts:           1716638400000,        // author's clock (ms)
-  topic:        { region, owner, name, write },   // the SIGNED descriptor
-  message:      <your payload>,
-  signerPubkey: "<64-hex author id>", // absent if anonymous
-  signature:    "ed25519:<128-hex>"   // absent if anonymous
-}
-```
+## Errors an application meets first
 
-Signatures are verified by the kernel at network ingress AND on delivery;
-`env.signerPubkey` present means verified. The signature binds the whole
-descriptor, so a message cannot be replayed onto a different topic.
+Switch on `err.code`. The full table is Reference §14.
 
-## Limits
-
-| Limit | Value |
-|---|---|
-| Publish size (hard) | 256 KB |
-| Publish size (reliable floor — use std/chunk above this) | 15 KB |
-| Message hold | ~24 h default, 48 h ceiling; re-publish refreshes |
-| Per-topic cached history | bounded queue (late joiners see recent history, not everything ever) |
-| Per-publisher share of an open topic's queue | quota-bounded (one author cannot flood) |
-| Live-publish freshness window | signed `ts` within ±5 min of the root's clock |
-
-## Error codes (err.code on thrown AxonaError)
-
-| Code | Thrown by | Meaning / fix |
+| Code | From | Fix |
 |---|---|---|
-| `PUBLISH_NO_PUBLISH_IDENTITY` | `pub` | Missing `signWith`. Pass an author or `ANONYMOUS`. |
-| `WRITE_POLICY_VIOLATION` | `pub` | Signer ≠ owner on a `write:'owner'` topic. |
-| `TOPIC_REGION_REQUIRED` | topic derivation | Open topic with no derivable region. Name a `region`. |
-| `PUBLISH_PAYLOAD_TOO_LARGE` | `pub` | Over 256 KB. Chunk it. |
-| `PUBLISH_INVALID_TOPIC` / `SUBSCRIBE_INVALID_TOPIC` | `pub`/`sub` | Malformed descriptor (e.g. empty `name`). |
-| `KILL_SIGN_FAILED` | `kill` | `signWith` is not the original author key. |
-| `UPGRADE_REQUIRED` (WS close 4426) | connect | Kernel/wire mismatch with the bridge. Install the tag matching this file. |
-| `TRANSPORT_PEER_UNREACHABLE` | `send` | Target node not connected. Check `peer.peers()`. |
+| `MESH_UNREACHABLE` | `connect` | No WebRTC peer in `ready.timeoutMs`. Report it, or pass `allowBridgeOnly: true`. |
+| `REGION_UNPOPULATED` | `pub` `sub` `pull` `pullOutcome` | No live node found in the topic's region. Use a populated region. |
+| `PUBLISH_NO_PUBLISH_IDENTITY` | `pub` `setAuthorClass` | Pass `{ signWith }`. |
+| `PUBLISH_INVALID_TOPIC` | every topic call | Not a descriptor, empty `name`, unknown region, or a bare id passed to `pub`/`kill`/`host`. |
+| `WRITE_POLICY_VIOLATION` | `pub` | Signer is not the owner of a `write: 'owner'` topic. |
+| `PUBLISH_PAYLOAD_TOO_LARGE` | `pub` | Over `WIRE_BODY_MAX`. Chunk it. |
+| `PUBLISH_SIGN_FAILED` | `pub` | `signWith` is not an author identity, or the body is not JSON-serializable (a cycle, a BigInt). |
+| `KILL_INVALID_MSGID` / `KILL_SIGN_FAILED` | `kill` | Not 64 lowercase hex / `signWith` missing or not an author identity. |
+| `ROLE_OUT_OF_REGION` / `HOST_NOT_IN_NEIGHBOURHOOD` | `host(topic)` | Do not host by interest. |
+| `UPGRADE_REQUIRED` (close 4426) | bridge handshake | Install the tag the bridge runs. |
+| `AbortError` (`err.name`) | `connect` with `signal` | Cancelled. Read `err.closed`. |
 
-`pull` returning `null` and `kill` resolving `{ ok:false }` are normal
-outcomes (missing/expired message; nothing to retract) — not errors.
+## DO NOT
 
-## Field-observed mistakes — every one of these has shipped in a real app
+| Wrong | Right |
+|---|---|
+| `await connect(...)` with no `try`, expecting `status.ready === false` | `try { ... } catch (e) { if (e.code === 'MESH_UNREACHABLE') ... }` |
+| `connect({ domain, persist, maxPublishBytes, rootReplicas })` | Those are ignored. Only the eleven options above are read. |
+| `npm install ...axona-protocol` alone, in Node | Add `node-datachannel`. |
+| `connect({ author: 'key' })` in Node, expecting a durable key | `createAuthorIdentity({ persistAs, store: { get, set } })`, then `author: thatIdentity` |
+| `peer.pub('lobby', msg)` | `peer.pub({ region: 'eagle', name: 'lobby' }, msg, { signWith })` |
+| `peer.kill(msgId)` | `peer.kill(topic, msgId, { signWith })` |
+| `if (!(await peer.kill(...)).ok) ...` | `kill` always resolves `{ ok: true }`. Confirm by the `deleted` row. |
+| `const { text } = readMessage(row.message)` | `const text = readMessage(row.message)` |
+| `receiveChunkedBytes(peer, topic, { onComplete })` | `const file = await receiveChunkedBytes(peer, topic, { timeoutMs, onProgress })` |
+| `onProgress: ({ received, total })` | `onProgress: ({ id, have, total })` |
+| `import ... from '@axona/protocol/std/chunk'` | `'@axona/protocol/std'` or `'@axona/protocol/std/chunk.js'` |
+| One publish of 100 KB; "the limit is 16 KiB / 256 KB" | `WIRE_BODY_MAX` (61,440 bytes in the frame). Chunk above it. |
+| `region: 'eucentral'`, `'uknorth'`, an invented name (unknown region: throws) | `regionNameForLatLng(lat, lng)` or a name from `CANONICAL_REGIONS` |
+| `peer.host(myTopic)` to keep my topic alive | Nothing. Roots are chosen by address. Relays run `peer.host()`. |
+| `if (row.deleted) return;` as the only guard | Guard `row.terminated` too: that row has no `message` and no `msgId`. |
+| `await verifyEnvelope(row)` on a delivered row | It returns `bad_signature` for a signed row: delivery replaced `ts` and `seq`. Verify `await peer.pull(row.msgId, { topic })`, and require `.ok`, `.signed` and the same `msgId`. |
+| `if (!(await verifyEnvelope(env)))` | The result is an object. Test `.ok`. |
+| A watchdog on `peer.peers().length` | `transport.meshBoundCount()` inside a managed session |
+| Saving `peer.nodeId` or a node identity for the next run | A node id lives as long as its peer. Persist the author key only. |
+| `new EnvironmentMonitor({ onLoss, onReady })` plus a session | The session replaces both handlers. |
+| `connect: async () => await connect(...)` in a session | Return `.peer`, and pass `signal`. |
+| Reconnecting to switch user | One peer, many authors: vary `{ signWith }`. |
+| `const body = await peer.pull(...)` used as the payload | `(await peer.pull(...))?.message` |
+| Treating `pull() === null` as "the topic is empty" | `pullOutcome()` separates a timeout from an empty answer. |
+| Presence from arrival time | Presence from `row.ts`, on a live-only subscription (omit `since`). |
+| `process.exit()` right after `pub` | `await disconnect()` first. |
+| A decryption key derived from an author id | Author ids are public. The kernel signs; it does not encrypt. |
+| A made-up topic id when derivation throws | Surface the error. |
+| `peer.unpub(...)`, `peer.touch(...)` to extend a hold | `unpub` is gone. `touch` does nothing. Republish to keep a message. |
 
-Check generated code against ALL of these before calling it done.
+## Verify with two clients
 
-1. **`peer.kill(msgId)` — topic omitted.** Every content operation takes the
-   **descriptor first**: `kill(topic, msgId, { signWith })`, exactly like
-   `pub(topic, …)` / `sub(topic, …)`. There is no id-only form of anything.
-2. **Reconnecting the peer to switch users/personas.** WRONG: tearing down
-   the connection when the active author changes (it churns the mesh and
-   drops live WebRTC links mid-ICE). One peer serves ANY number of authors —
-   authorship is chosen per call via `{ signWith }`. Reconnect only when the
-   bridge URL changes.
-3. **Sharing a topic without its full descriptor.** An invite, directory ad,
-   QR code, or link that transmits only `name` (or name + region) sends the
-   recipient to a DIFFERENT topic whenever the original has an `owner` —
-   `{region, owner, name, write}` ALL fold into the topic id (HARD RULE 1).
-   Always transmit the complete descriptor.
-4. **Deriving presence/recency from arrival time.** A `since:'all'` (or
-   `'latest'`) subscription replays history: a message that arrives NOW may
-   have been published hours ago. Recency logic (online lists, "last seen")
-   must read `env.ts` (publish time), never the local clock at delivery —
-   and must keep the LATEST publish time per author (never let an older
-   replayed record overwrite a fresher one; replay order is not guaranteed).
-   For ephemeral signals like heartbeats, subscribe with `since` omitted
-   (live-only) — replaying stale heartbeats is pure noise.
-5. **Faking encryption with public inputs.** The protocol signs messages; it
-   does NOT encrypt them, and it provides NO encrypt-to-author primitive. An
-   author ID is **public** (it is `env.signerPubkey` on every signed
-   message) — any scheme that derives a decryption key from it is plaintext
-   with extra steps. Confidentiality needs a real app-layer key exchange
-   (e.g. keys delivered out-of-band, or a proper ECDH scheme); if you cannot
-   do that, say so in the UI rather than shipping theater.
-6. **Inventing a fallback when derivation fails.** If `deriveTopicId` (or any
-   kernel call) throws, surface the error. Substituting a locally-made-up id
-   "so the UI keeps working" silently diverges that client from every other
-   peer on the topic — the failure mode is invisible no-delivery (HARD RULE 1).
+One client proves nothing: your own state renders on your own screen. Before
+calling an application done, with two browsers or profiles:
 
-## Verify with two clients — the single-client illusion
+1. A message sent from A renders on B.
+2. A kills its message and it disappears on B.
+3. B joins a topic through the application's own share surface and sees A's
+   content. An empty topic on B means the shared descriptor was partial.
+4. A freshly started client shows no departed party as present.
+5. Switching user does not reconnect.
+6. Hide A's tab past the grace, show it again: A returns as a new node, its
+   subscriptions are back, and nothing is shown twice.
+7. Run it in a Chromium browser AND in Firefox.
 
-Do not declare an Axona app working from one client. **Every mistake in the
-list above renders perfectly on a single screen** — the app connects, the UI
-looks right, your own messages appear (your client shows you your own state,
-not the network's). Distributed defects are only visible between two clients.
-The minimum gate before "done", in order:
+## Troubleshooting
 
-1. **Delivery.** Two clients (separate browsers or profiles), same topic: a
-   message sent from A renders on B within seconds.
-2. **Retraction propagates.** A kills its own message → it disappears on B
-   via the `{ deleted: true }` marker — not merely locally on A.
-3. **Share through your own surface.** A shares a topic through whatever your
-   app uses (invite, directory ad, QR, link) and B joins through it. B must
-   see **A's content**. A clean-looking but empty topic on B means the shared
-   descriptor was partial (mistake 3) — this is the test that catches it.
-4. **Recency honesty.** After history has accumulated, a freshly-started
-   client's presence/"last seen" surface shows only currently-active parties
-   — replayed history must not resurrect the departed (mistake 4).
-5. **Persona switch is free.** Switching the active user/author must not
-   reconnect the peer — watch the connection state while switching
-   (mistake 2).
-6. **Failure is loud.** Feed one malformed topic descriptor: a visible error
-   and no subscription — never a silently invented topic (mistake 6).
-7. **Both engines.** Run the gate in a Chromium browser AND in Firefox —
-   real environment differences exist (see Troubleshooting).
+- **`connect()` throws `MESH_UNREACHABLE`** → the network blocks WebRTC, or
+  no peer answered in `ready.timeoutMs`. Raise the timeout, or accept
+  bridge-only with `allowBridgeOnly: true`.
+- **`connect()` throws a `TypeError` naming `node-datachannel`** → install it.
+- **`REGION_UNPOPULATED`** → the topic's region has no live node this node
+  could find. Use the node's own region or another populated one.
+- **Connected, nothing arrives** → the two sides derived different topic ids.
+  Compare the descriptors field by field, an omitted `region` included.
+- **A subscription went quiet after a `terminated` row** → subscribe again.
+- **The same history appears twice after a tab returns** → dedupe by `msgId`.
+- **`[object Object]` or `undefined` where text belongs** → `readMessage`
+  returns a string.
+- **Identity resets on reload** → the author key was not persisted.
+- **Close code 4426** → kernel and bridge disagree. Install the bridge's tag.
+- **Firefox only, "ICE failed", no peers on a dev server** (field-observed)
+  → the page is served from IPv6 loopback. Bind the dev server to IPv4
+  loopback.
+- **Bundler cannot resolve `node-datachannel/polyfill`** (field-observed) →
+  alias it to an empty module for browser builds. After changing the kernel
+  pin, clear the bundler's dependency cache.
 
-## Troubleshooting rules
+## Networks
 
-- **Connected but nothing arrives** → publisher and subscriber derived
-  different topic IDs. Diff the descriptors field-by-field (including an
-  omitted vs named `region`), or → published before `ready()`.
-- **`Cannot mix BigInt and other types`** → pre-4.14 kernel with a hex id
-  passed to `NeuronNode`; on this version the hex id is accepted directly
-  (and `connect()` avoids the question entirely).
-- **Works on localhost, fails deployed** → page not HTTPS (`crypto.subtle`
-  unavailable).
-- **Firefox only: "ICE failed, your TURN server appears to be broken" repeating,
-  peers stuck at ~1, no delivery** → the dev server is bound to IPv6 loopback
-  (`::1`) — Vite's default. Firefox gathers ZERO ICE candidates on a
-  `::1`-origin page, so every mesh dial fails; Chromium is unaffected. Fix:
-  `server: { host: '127.0.0.1' }` in `vite.config.js` (or serve on an IPv4
-  address). The TURN server is fine — do not debug it.
-- **Large message silently missing for some receivers** → over the 15 KB
-  reliable floor. Use `std/chunk`.
-- **User identity resets every reload** → author not persisted. Use
-  `createAuthorIdentity({ persistAs })`.
-- **WS close 4426** → version mismatch; reinstall the pinned tag.
+| | Bridge |
+|---|---|
+| Testnet | `wss://testnet.axona.net` |
+| Production | `wss://bridge.axona.net` and `wss://bridge-west.axona.net` (federated) |
 
-## Environment notes
+Testnet and production are separate networks. A node joins one. `GET
+/healthz` on a bridge reports the kernel it runs. Each tab is its own node.
 
-- Browser: HTTPS only. Node: v20+; the same `webTransport` connects to the
-  bridge over WSS (the WebRTC mesh is browser-side; Node peers converse via
-  the bridge and routing).
-- **Bundlers (Vite/webpack): alias `node-datachannel` and
-  `node-datachannel/polyfill` to an empty stub module** (`export default {}`)
-  for browser builds. It is the kernel's Node-only WebRTC dependency; the
-  browser never executes that import path, but the bundler must still be able
-  to resolve it.
-- **After changing the kernel pin, clear the bundler's dependency cache**
-  (Vite: delete `node_modules/.vite`) and restart the dev server. The
-  stale-cache failure mode — the old kernel silently served under the new
-  version number — has repeatedly cost real debugging time.
-- The testnet bridge is `wss://testnet.axona.net` (kernel 4.38.0, wire 4.0) —
-  the network this grounding targets. Production (`wss://bridge.axona.net`)
-  runs the same wire-4 line, typically one release behind; the two are
-  wire-compatible but SEPARATE networks (a peer joins one or the other).
-- Multiple tabs = independent peers (fine, but each is a separate node).
-
-*End of grounding (tier 1). Need the parts of the API this file doesn't
-cover — persistence, snapshots, custom transports, full error taxonomy,
-metrics aggregation, the behavioral/timing model, MCP tools? Load tier 2:
-[Axona-AI-Reference-v4.48.0.md](programmer-guide/Axona-AI-Reference-v4.48.0.md), sectioned
-for selective loading. Human-oriented companions: the Axona Quick Start,
-Programmer Guide, and API Reference (same version).*
+*End of tier 1. Tier 2, [Axona-AI-Reference-v4.176.1.md](programmer-guide/Axona-AI-Reference-v4.176.1.md),
+holds every option, the full error table, the standard library in full, the
+timing constants and the MCP tools. For people: Quick-Start-v4.176.1.md,
+Axona-Programmer-Guide-v4.176.1.md, Axona-API-Reference-v4.176.1.md,
+Axona-Services-Guide-v4.176.1.md.*
 
 ---
 
-# Axona AI Reference — kernel 4.38.0
+# Axona AI Reference — kernel 4.176.1
 
-The **complete** application API surface of `@axona/protocol`, in a form built
-for an AI developer. This is tier 2 of the AI documentation pair:
+Kernel 4.176.1 · wire 4.0 · 2026-12-28 · tier 2 of 2.
+Tier 1: [Axona-AI-Grounding-v4.176.1.md](programmer-guide/Axona-AI-Grounding-v4.176.1.md).
 
-- **Tier 1 — [AI Grounding](programmer-guide/Axona-AI-Grounding-v4.48.0.md)** (~440 lines):
-  hard rules + canonical patterns. Keep it in context for ANY Axona work.
-- **Tier 2 — this file** (~1000 lines): every public method with signature,
-  options, errors, and timing/behavioral expectations. Load the section you
-  need; each section is self-contained given the Grounding file.
+> **Corrections.** Corrections made between releases of this document are
+> collected in [errata.md](programmer-guide/errata.md). Where the errata and this document
+> disagree, the errata is correct.
 
-Target network: **kernel 4.38.0 / wire 4.0**. Install
-`github:axona-net/axona-protocol#v4.38.0`. If your bridge rejects you with
-close code 4426, your kernel pin and the bridge disagree — match them.
+What does each call take, return and throw? This file is the application
+surface of `@axona/protocol` and its standard library, one section per area,
+so a section can be loaded alone beside the Grounding. Where both files show
+a call, the Grounding has the canonical form and this file the full options.
+They do not differ. If they ever do, the source wins: §27 names the file
+each section was read from.
 
-Every statement here is normative and verified against the kernel source.
-When this file and a design document disagree about a call shape, THIS FILE
-WINS (design prose never licenses a guessed signature).
+Install `github:axona-net/axona-protocol#v4.176.1`; in Node add
+`node-datachannel`. A bridge that closes with code 4426 runs a different
+wire: match the tag to the bridge.
+
+NOT in this file: members whose names begin with an underscore, the kernel's
+internal wire messages, bridge and relay operation (see the Services Guide).
 
 Sections:
-§1 Types · §2 Identity · §3 Lifecycle · §4 Topics · §5 Publish/Subscribe ·
-§6 Reads (pull) · §7 Retraction (kill) · §8 Metrics · §9 Hosting ·
-§10 Direct messages · §11 Introspection + events · §12 Envelopes +
-verification · §13 Errors (full taxonomy) · §14 Persistence · §15 std/chunk ·
-§16 std/message · §17 Agent legibility · §18 THE BEHAVIORAL MODEL (timing +
-network responses) · §19 Infrastructure facts an app needs · §20 The MCP
-server (agent-native tools) · §21 Version deltas
+§1 Types and rows · §2 Identity · §3 connect · §4 Peer lifecycle ·
+§5 Topics and regions · §6 pub / sub / unsub · §7 pull / pullOutcome ·
+§8 kill · §9 Metrics · §10 Hosting · §11 Direct messages ·
+§12 Introspection and events · §13 Envelopes, verification, size ·
+§14 Errors · §15 Persistence · §16 std/message · §17 std/chunk ·
+§18 std/environment · §19 std/session · §20 std/desktop ·
+§21 Author classes · §22 Timing constants · §23 Environment notes ·
+§24 Infrastructure · §25 The MCP server · §26 Changes since 4.48 ·
+§27 Verified at 4.176.1
 
 ---
 
-## §1. Types
+## §1. Types and rows
 
 ```ts
-// Node identity (the CONNECTION key — never signs content)
+// Node identity: the CONNECTION key. Never signs content. Never persisted.
 Identity = {
-  id: string,            // 66-hex, 264-bit nodeId; top byte = S2 region cell
+  id: string,                 // 66-hex node id; the first byte is the region
   pubkey: Uint8Array, pubkeyHex: string, privateKey: CryptoKey,
-  region: { lat, lng }, createdAt: number, pow: string,
-  sign(bytes): Promise<Uint8Array>, verify(bytes, sig): Promise<boolean>,
+  region: { lat, lng, code?, name? }, createdAt: number, pow: string,
+  sign(bytes), verify(bytes, sig),
 }
 
-// Author identity (the CONTENT key — no location, no nodeId)
+// Author identity: the CONTENT key. No location, no node id.
 AuthorIdentity = {
   kind: 'author',
-  authorId: string,      // 64-hex Author ID == signerPubkey on the wire
-  pubkey: Uint8Array, pubkeyHex: string /* same value as authorId */,
-  privateKey: CryptoKey, createdAt: number, pow: string,
-  sign(bytes): Promise<Uint8Array>, verify(bytes, sig): Promise<boolean>,
+  authorId: string,           // 64-hex; equals signerPubkey on every signed message
+  pubkey: Uint8Array, pubkeyHex: string, privateKey: CryptoKey,
+  createdAt: number, pow: string,
+  sign(bytes), verify(bytes, sig),
 }
 
 TopicDescriptor = {
-  region?: string | number,  // 'useast' | '0x89' | '137' | 137 — all equivalent
-  owner?:  string,           // 64-hex Author ID; absent = open topic
-  name:    string,           // required, non-empty
-  write?:  'open' | 'owner', // defaults: no owner→'open'; owner present→'owner'
+  region?: string | number,   // 'eagle' | '0x89' | '137' | 137
+  owner?:  string,            // 64-hex author id; absent = open topic
+  name:    string,            // required, non-empty
+  write?:  'open' | 'owner',  // no owner → 'open'; owner present → 'owner' unless 'open' is given
 }
 
-Envelope = {               // what sub delivers AND what pull resolves (4.29+)
-  msgId: string,           // 64-hex = sha256(canonical({ publisher, message }))
-  seq: number,             // per-author monotonic
-  ts: number,              // ms epoch at PUBLISH time — the only recency input
-  topic: TopicDescriptor,  // the SIGNED descriptor
-  message: any,            // your payload
-  signature?: string,      // 'ed25519:<128-hex>' — present iff signed
-  signerPubkey?: string,   // 64-hex Author ID — present iff signed
+// What pub builds and pull returns.
+Envelope = {
+  msgId: string,              // 64-hex sha256(canonical({ publisher, message }))
+  seq: number, ts: number,    // the PUBLISHER's sequence and clock (ms)
+  topic: { region: number, owner: string | null, name: string, write: 'open' | 'owner' },
+  message: any,
+  signature?: string,         // 'ed25519:<128-hex>'
+  signerPubkey?: string,      // 64-hex author id
+  signerPow?: string,         // '' today
 }
 
-RetractionMarker = { deleted: true, msgId: string, topic: string | null }
-// delivered to sub handlers in place of an envelope — branch on env.deleted
+// What a sub handler receives. One of three rows.
+MessageRow     = Envelope, with ts and seq REPLACED by the root's stamp and the root's per-topic counter
+RetractionRow  = { deleted: true, msgId: string, topic: null, ts: number, seq: number }
+TerminationRow = { terminated: true, generation: { root, epoch } | null, topic: string | null /* the topic NAME */, ts: number, seq: null }
 
-Subscription = { id, topicId, topicName, stop(): Promise<void> }
+Subscription = { id, topicId /* 66-hex */, topicName, stopped, stop(): Promise<void> }
 ```
 
-IDs in the public API are 66-hex strings (node/topic) or 64-hex (author/msg).
-Only `peer.lookup` takes a BigInt.
+A row the kernel cannot parse is delivered as `{ msgId, ts, seq, topic: null,
+message: <raw string> }`. A handler that throws is caught and ignored.
+
+Ids in the public surface are hex strings: 66 for a node or topic, 64 for an
+author or message. `peer.lookup` alone takes a BigInt.
 
 ## §2. Identity
 
 ```js
-import { createNodeIdentity, createAuthorIdentity, dumpIdentity, loadIdentity } from '@axona/protocol';
+import { createNodeIdentity, createAuthorIdentity } from '@axona/protocol';
 ```
 
 | Call | Returns | Notes |
 |---|---|---|
-| `createNodeIdentity({ lat, lng, extractable? })` | `Promise<Identity>` | Fresh connection key. `extractable:false` = XSS-proof ephemeral (can't `dumpIdentity` it). Throws `IDENTITY_INVALID_FORMAT` (lat/lng not numbers), `IDENTITY_KEYGEN_FAILED`. |
-| `createAuthorIdentity({ persistAs?, store?, extractable? })` | `Promise<AuthorIdentity>` | No args = ephemeral/unlinkable. `persistAs: 'key'` = load-or-create via localStorage (or a custom `{get,set}` store) — the ONLY key worth persisting. `extractable` forced true when persisted. |
-| `dumpIdentity(identity)` | `Promise<envelope>` | Serialize a NODE identity (base64 PKCS#8). |
-| `loadIdentity(envelope)` | `Promise<Identity>` | Inverse; verifies id↔key correspondence. Throws `IDENTITY_INVALID_FORMAT` on mismatch. |
-| `computeNodeId(pubkeyBytes, lat, lng)` / `computeNodeIdBigInt(...)` | hex / bigint | Verify a claimed nodeId without minting. |
+| `createAuthorIdentity({ persistAs = null, store = null, extractable = true })` | `Promise<AuthorIdentity>` | No arguments: a fresh, unlinkable key. `persistAs: 'key'`: load or create under that key. The default store is `localStorage`; where there is none (Node) and no `store` is given, NOTHING is saved and each call mints a new key. `store` is `{ get(key), set(key, value) }`, sync or async. |
+| `createNodeIdentity({ lat, lng, extractable = true, region })` | `Promise<Identity>` | `connect()` calls this for you. `region` overrides the region byte. Throws `IDENTITY_INVALID_FORMAT` (lat or lng not a number, unknown `region`), `IDENTITY_KEYGEN_FAILED`. |
+| `dumpIdentity(identity)` / `loadIdentity(envelope)` | `Promise` of envelope / of `Identity` | Serialize a NODE identity. An application has no use for it: see the rule below. |
+| `computeNodeId(pubkeyBytes, lat, lng)` | `Promise` of 66-hex | Check a claimed node id. |
 
-Rules: the node identity is DISPOSABLE (re-mint per run; don't display or
-build on it). Author persistence is handled inside `createAuthorIdentity` —
-never dump/load author keys by hand. One peer serves any number of authors.
+Rules: the node identity is disposable. Mint one per `connect()`. Never
+store it, never store a node id, never chain one node to the next. The
+author key is the durable one. One peer serves any number of authors.
 
-## §3. Lifecycle
-
-### `connect(opts)` — the bootstrap (use this unless you have a reason not to)
+A durable author in Node:
 
 ```js
-import { connect } from '@axona/protocol/connect.js';   // NOT in the main barrel
-const { peer, author, nodeIdentity, transport, status, disconnect } = await connect({
-  bridge:   'wss://testnet.axona.net',
-  location: { lat: 38.0, lng: -77.0 },   // the user's real location
-  author:   'myapp:author',   // string=durable · true=ephemeral (default) · identity=as-is · false=none
-  k: 20,                      // routing set size (default)
-  ready: {},                  // forwarded to peer.ready(); false = skip the wait
-});
-// status: { ready, peers, ms, reason } — NEVER rejects; ready:false on timeout
-await disconnect();           // leave() + stop() + transport.stop(), best-effort
+import fs from 'node:fs';
+const file = './author.json';
+const store = {
+  get: () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null),
+  set: (key, value) => fs.writeFileSync(file, value, { mode: 0o600 }),    // the file holds the PRIVATE key
+};
+const author = await createAuthorIdentity({ persistAs: 'author', store });
 ```
 
-### Manual assembly (custom transports, multiple peers, tests)
+## §3. `connect(opts)`
 
 ```js
-import { AxonaPeer, AxonaDomain, NeuronNode, createNodeIdentity, createAuthorIdentity } from '@axona/protocol';
+import { connect } from '@axona/protocol';            // also '@axona/protocol/connect.js': the same function
+const { peer, author, nodeIdentity, transport, status, disconnect } = await connect(opts);
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `bridge` | required unless `transport` | `wss://` bridge URL. |
+| `location` | required unless `nodeIdentity` | `{ lat, lng }`, numbers. Sets the node's region. |
+| `author` | `true` | `true`: fresh author. String: `createAuthorIdentity({ persistAs })`. An author identity: used as is. `false`: `author` is `null`. |
+| `k` | `20` | Routing closest-set size. |
+| `ready` | `{}` | Options for `peer.ready()` (§4). `timeoutMs` (default 10,000) is the ONE deadline for the routing table to fill and for a WebRTC channel to bind. `false`: no wait, no mesh check, `status` is `null`. |
+| `allowBridgeOnly` | `false` | `true`: do not throw when no WebRTC peer forms. Ignored with `ready: false`. |
+| `signal` | none | An `AbortSignal`. Aborted before or during connect: rejects with an error whose `name` is `'AbortError'` and `code` is `'ABORT_ERR'`, after closing the peer and transport it built. After connect resolves it does nothing. |
+| `transport` | none | A pre-built transport (tests, the sim). The web transport is then not loaded. |
+| `nodeIdentity` | none | A pre-minted node identity. |
+| `web` | `{}` | Extra options for the web transport, for example `reconnect`, `log`. |
+| `frameRegistry` | `false` | Internal diagnostic. Leave it off. |
+
+No other option is read. `domain`, `persist`, `rootReplicas`,
+`maxPublishBytes`, `synaptomeMaintain` are ignored without error.
+
+What it does, in order: mint identities, build the web transport (in Node,
+install the WebRTC globals from `node-datachannel/polyfill` first), build the
+peer, `transport.start`, `peer.start`, `peer.ready`, wait for one live
+WebRTC channel, `peer.integrate`.
+
+**Result.** `status` is `{ ready, peers, ms, reason, initialBridgeOnly }`.
+`peers` is the routing-table size. `initialBridgeOnly` is `true` only when
+`allowBridgeOnly` let a node through with no WebRTC peer. It is a snapshot
+taken at connect and never updates: read live links from
+`transport.meshBoundCount()`. `disconnect()` runs `peer.leave()`,
+`peer.stop()` and `transport.stop()`, each best-effort, and never throws.
+
+**Failure.** `connect()` throws:
+
+| Thrown | When |
+|---|---|
+| `MeshUnreachableError`, `code: 'MESH_UNREACHABLE'` | The deadline passed with no live WebRTC channel and `allowBridgeOnly` is false. `err.context` is `{ peers, synapses, ms, reason, bridge }`. |
+| `TypeError` | No `location` (and no `nodeIdentity`); no `bridge` (and no `transport`); in Node, `node-datachannel` is not installed and `globalThis.RTCPeerConnection` is not set. |
+| `AbortError` | `signal` aborted. |
+| whatever `transport.start()` or `peer.start()` threw | For example `UpgradeRequiredError` on a wire mismatch. |
+
+EVERY error it throws carries closure facts:
+
+| Field | Meaning |
+|---|---|
+| `allocated` | `false`: it failed before anything was built. `true`: a transport and peer existed. |
+| `closed` | `true`: nothing is left open. `false`: the transport did not confirm its stop. |
+| `closeError` | Present when `closed === false`: why. |
+| `cleanup` | Present when `closed === false`: `await err.cleanup()` asks again and resolves `{ closed, closeError? }`. Do not dial a replacement until it reports `closed: true`. |
+
+An error that cannot take properties is replaced by a fresh `Error` carrying
+them, with the original as `cause`.
+
+## §4. Peer lifecycle
+
+| Call | Behaviour |
+|---|---|
+| `peer.nodeId` | Getter. This node's 66-hex id, or `null`. It names this peer for as long as this peer lives. A new peer has a new id. |
+| `peer.ready({ minPeers = 4, timeoutMs = 10_000, stableMs = 1500, pollMs = 150, signal })` | Resolves `{ ready, peers, ms, reason }`. Never rejects. `reason`: `'minPeers'` (table reached `minPeers`), `'stable'` (non-zero and unchanged for `stableMs`), `'timeout'` (`ready` is `peers > 0`), `'aborted'` (`signal`), `'stopped'` (the peer was closed under the wait). `connect()` already awaits it. |
+| `peer.isSeated(topic)` | `Promise<boolean>`. True when this node has a local subscription to `topic` AND either roots it or holds a committed attachment to its tree. It proves a subscription seat. It does NOT prove the application has processed replay. Never throws; an unreadable topic is `false`. |
+| `peer.leave({ drain = true, notify = true, timeoutMs = 5000, hardDeadlineMs })` | Graceful exit. Order: wait for unconfirmed publishes and kills (up to `timeoutMs`, ending early when the pending set stops shrinking for 1.5 s); hand each rooted topic's cache to an heir; step down; tell peers; stop the transport. `hardDeadlineMs` is ONE deadline for all the wire work. It does not bound the local teardown after it. Resolves with the report below when the transport has stopped. Never throws. |
+| `peer.closeUrgent()` | Close locally, at once. Sends nothing: no drain, no handoff, no notice. Pending pulls settle as `{ kind: 'aborted' }`. Resolves `{ handoff: 'skipped-urgent', rolesAtStart, pullsAborted, closed, closeError?, elapsedMs }`. Never throws. Calling it again asks the transport to stop again. |
+| `peer.stop()` | Stop the peer's own machinery without the graceful exit. Does not stop the transport. |
+| `disconnect()` | From `connect()`: `leave`, `stop`, `transport.stop`. |
+| `peer.integrate({ K, concurrency = 8 })` | Open channels to this node's own neighbourhood. Resolves the NUMBER of channels opened. Never throws. `connect()` already calls it. |
+
+`leave()` report:
+
+| Field | Meaning |
+|---|---|
+| `handoff` | `'none'` (no roles) · `'completed'` · `'partial-timeout'` (cut off by a bound) · `'failed'` (`handoffError` says why) · `'not-started'` (the peer was not started; only `rolesAtStart: 0` and `notifySent: false` accompany it) |
+| `rolesAtStart` | Topic roles held when the leave began. |
+| `notifySent` | The leaving notice was sent to peers. |
+| `hardDeadlineMs` | The deadline given, or `null`. |
+| `wireMs` | When the wire work ended, ms from the start. |
+| `closed` | The transport's stop resolved. `false` comes with `closeError`. |
+| `elapsedMs` | When the close finished. |
+| `steppedDown` | Where it applies: `{ stepped, rehomeSent }`. |
+
+A caller that must not run two transports at once reads `closed`.
+
+### Manual assembly (tests, the sim transport, several peers in one process)
+
+`connect()` is the bootstrap for an application. By hand, the same order:
+
+```js
+import { AxonaPeer, AxonaDomain, NeuronNode, createNodeIdentity } from '@axona/protocol';
 import { webTransport } from '@axona/protocol/transport/web/index.js';
 const nodeIdentity = await createNodeIdentity({ lat: 38.0, lng: -77.0 });
-const transport = webTransport({ bridgeUrl: 'wss://testnet.axona.net', identity: nodeIdentity, reconnect: true });
-const node = new NeuronNode({ id: nodeIdentity.id, lat: 38.0, lng: -77.0 });  // hex id accepted (4.14+)
+const transport = webTransport({ bridgeUrl: 'wss://testnet.axona.net', identity: nodeIdentity });
+const node = new NeuronNode({ id: nodeIdentity.id, lat: 38.0, lng: -77.0 });
 node.transport = transport;
 const peer = new AxonaPeer({ domain: new AxonaDomain({ k: 20 }), node, nodeIdentity, transport });
 await transport.start(nodeIdentity.id);
 await peer.start();
-const status = await peer.ready();
+await peer.ready();
+await peer.integrate();     // REQUIRED by hand: without it the node is hard to reach and roots its topics alone
 ```
 
-Constructor options beyond the required `{ node, nodeIdentity, transport, domain }`:
-`persist` (a PersistenceAdapter — auto-checkpoints identity/subscriptions/
-synaptome/hosting), `maxPublishBytes` (clamped to the 16 KiB interop floor),
-`synaptomeMaintain` (relay builds set it; apps leave it off).
+This path has no mesh check, no closure report and, in Node, no WebRTC
+polyfill. `AxonaPeer` also accepts `persist` (§15) and `maxPublishBytes`
+(the application's own tighter limit, compared with the envelope's
+`.length`).
 
-### Lifecycle methods
+### Snapshots
 
-| Call | Behavior |
-|---|---|
-| `peer.start()` | Install handlers, hydrate persisted state. Idempotent. |
-| `peer.ready({ minPeers?=4, timeoutMs?=10000, stableMs?=1500, pollMs?=150 })` | Resolve when the mesh warms: `minPeers` reached, OR a stable non-zero plateau, OR timeout. Returns `{ ready, peers, ms, reason:'minPeers'\|'stable'\|'timeout' }`. **Never rejects.** ALWAYS await before the first pub/sub. |
-| `peer.join(sponsorHex?)` | Bootstrap into the mesh (rarely needed with `connect`). Throws `TRANSPORT_NOT_STARTED`, `TRANSPORT_PEER_UNREACHABLE`. |
-| `peer.leave({ drain?=true, notify?=true, timeoutMs?=5000 })` | Graceful exit. `notify` tells synaptome peers to drop us proactively. **`drain` waits on EVIDENCE**: in-flight publishes/kills until confirmed, bounded by `timeoutMs` (early-exits when the pending set stalls). Since 4.30.0 a publish stamped on THIS node (self-rooted) is not "confirmed" until its history has been dispatched to the topic's cohort — so `pub → leave()` from a short-lived process is durable. Also hands off every rooted topic's cache to an heir (acked, retried, heirs re-resolved per round). |
-| `peer.stop()` | Teardown without the graceful exit. Prefer `leave()` for anything that published. |
-| `peer.snapshot()` / `AxonaPeer.fromSnapshot(state, opts)` | Serialize/restore peer state. Restored subscriptions surface at `peer.pendingSubscriptions` (handlers don't serialize — re-register with `peer.sub`). After restore call `peer.join()`. |
+`await peer.snapshot()` returns `{ formatVersion: '1.0', synaptome,
+subscriptions, wireVersion, snapshotAt }`. It carries NO identity.
+`AxonaPeer.fromSnapshot(state, { engine, node, axonaManager, transport,
+nodeIdentity })` builds a peer from it under a FRESH `nodeIdentity`; it does
+not read `domain`. Restored subscriptions appear at
+`peer.pendingSubscriptions` as `{ topic, since, standing }`: handlers do not
+serialize, so subscribe again. Then call `peer.join()`.
 
-**RULE for ephemeral publishers (bots, scripts, one-shot jobs):** publish,
-then `await peer.leave()`. Do not `process.exit()` after `pub()` — the drain
-is what guarantees the message survives your process (see §18.4).
+## §5. Topics and regions
 
-## §4. Topics
-
-The topic ID is a pure hash: `regionByte || SHA-256(canonical({owner, name, write}))`.
-Anyone writing identical fields derives the identical topic. There is no
-registry and no creation step — the first publish IS the topic.
+The topic id is `regionByte || SHA-256(canonical({ owner, name, write }))`,
+66 hex characters. There is no registry and no creation step.
 
 | Descriptor | Resolved write | Use |
 |---|---|---|
-| `{ region, name }` | `open` | chat/lobby/firehose — anyone reads+writes |
-| `{ region, owner, name }` | **`owner`** | feed/blog/announcements — only the owner key writes, network-enforced |
-| `{ region, owner, name, write:'open' }` | `open` | inbox/wall — anyone writes TO the owner |
-| `{ region, name, write:'owner' }` | `open` (write ignored) | no owner → open; don't do this |
-
-- `region` accepts `'useast'`, `'0x89'`, `'137'`, `137` — all the same byte.
-  **Omitted region defaults to the publisher's node region** — a cross-region
-  reader then derives a DIFFERENT topic. Always name the region explicitly for
-  anything two differently-located users must both find.
-- **Share the descriptor, not just the name.** All four fields fold into the
-  id; a share surface (invite/QR/ad/link) that transmits a partial descriptor
-  sends recipients to a different, empty topic with no error.
+| `{ region, name }` | `open` | a room: anyone reads and writes |
+| `{ region, owner, name }` | `owner` | a feed: only the owner key writes, enforced by the root |
+| `{ region, owner, name, write: 'open' }` | `open` | an inbox: anyone writes to the owner |
+| `{ region, name, write: 'owner' }` | `open` | `write` is ignored without an owner. Do not write this. |
 
 ```js
-const topicId = await deriveTopicId(descriptor);   // 66-hex read handle
-// sub / pull / metrics accept descriptor OR topicId; pub and kill REQUIRE the descriptor
-const r = await resolveTopic(descriptor);          // { region(code), owner, name, write, topicId }
+import { deriveTopicId, resolveTopic } from '@axona/protocol';
+const topicId = await deriveTopicId(descriptor);   // 66-hex
+const r = await resolveTopic(descriptor);          // { region: <number>, owner, name, write, topicId }
 ```
 
-Throws: `TypeError` (empty name), `RangeError` (unknown region / bad owner /
-no region derivable). If derivation throws, SURFACE THE ERROR — never invent
-a fallback id (it silently diverges this client from every other peer).
+Called directly, both REQUIRE `region` and throw `TypeError` (empty `name`)
+or `RangeError` (unknown region, bad owner, bad `write`, no region). Inside
+a peer call an omitted `region` becomes this node's own region, and the same
+faults surface as `PublishError` with `PUBLISH_INVALID_TOPIC` (or
+`TOPIC_REGION_REQUIRED`), whichever call raised them. A topic one node
+writes with `region` omitted is a DIFFERENT topic for a node in another
+region. Name the region.
 
-### §4.1 Decoding a shared topic link
+Who takes what: `sub`, `unsub`, `pull`, `pullOutcome`, `metrics`, `isSeated`
+accept a descriptor or the 66-hex id. `pub`, `kill`, `host`, `unhost` accept
+the descriptor only and throw `PUBLISH_INVALID_TOPIC` for a bare id.
 
-Because the topic ID is a **one-way** hash, a share surface can't transmit the
-id and expect a recipient to join — it must transmit the **descriptor** (the
-thing you hash), and the recipient re-derives the id locally. So a shared topic
-locator carries JSON, **not hex**. The canonical form (used by axona.chat's
-"copy link") is a base64url-encoded descriptor in a URL fragment:
+### Regions
+
+The globe is 192 cells. They fold onto 84 regions, each named for an animal.
+Names are 3 to 10 lowercase letters.
+
+```js
+import { regionNameForLatLng, resolveRegion, regionName, regionCode,
+         regionCenter, CANONICAL_REGIONS } from '@axona/protocol';
+
+regionNameForLatLng(38.0, -77.0)   // 'eagle'  — the region a node at that place is in
+resolveRegion('eagle')             // 137      — name, '0x89', '137' or 137 → canonical code
+resolveRegion('eucentral')         // null     — unknown. VALIDATE with: resolveRegion(x) !== null
+regionName(0x89)                   // 'eagle'  — code → name
+regionCode('eagle')                // 137      — NAME → code only; regionCode('0x89') is null
+regionCenter('eagle')              // { lat, lng } of the cell centre
+CANONICAL_REGIONS                  // [{ code, name }, …] the 84 regions, for a picker
+```
+
+- Every cell that is not one of the 84 resolves to the nearest of them:
+  `resolveRegion(0x01)` is `170` (`'penguin'`).
+- Older names such as `'useast'` still resolve as input (to `137`). They are
+  never returned. Write `'eagle'`.
+- `resolveRegion('bridge')` is `255`, a system region that holds the bridge
+  directory topic and nothing else. Any other topic naming it throws.
+
+### The region guard (ON by default since 4.165.0)
+
+A topic is served only by nodes in its own region. Before `pub`, `sub`,
+`pull` and `pullOutcome` send anything, a node OUTSIDE the topic's region
+looks for a live node inside it: an open channel to one, or a routed walk
+that one answered. Finding none, the call throws `REGION_UNPOPULATED` with
+`err.context` `{ topicRegion, selfRegion }`. The class follows the call:
+`PublishError`, `SubscribeError` or `PullError`.
+
+It is NOT proof the region is empty. It is what this node's channels and one
+walk reached. A node with no open channel, or a walk that failed or timed
+out, does not refuse. A walk's verdict is reused for 5 s
+(`REGION_SEEN_TTL_MS`). A node inside the topic's region never refuses.
+
+### Decoding an axona.chat topic link
+
+A shared link must carry the DESCRIPTOR, because the id is a one-way hash.
+axona.chat's link is base64url JSON in the URL fragment:
 
 ```
 https://axona.chat/#topic=<base64url(JSON)>
-      decodes to →  {"v":1,"r":"useast","n":"lobby"}            // open topic
-                    {"v":1,"r":"uknorth","n":"ops","w":"owner","o":"<authorId>","l":"Ops"}
+  {"v":1,"r":"eagle","n":"lobby"}
+  {"v":1,"r":"eagle","n":"ops","w":"owner","o":"<authorId>","l":"Ops"}
 ```
 
-Field map (short keys keep the URL compact; **defaults are omitted** and
-reapplied on decode): `v` schema version · `r` region · `n` name · `w` write
-(absent ⇒ `owner` if `o` present else `open`) · `o` owner author-id (owned
-topics only) · `net` network (absent ⇒ `production`) · `l` display label
-(absent ⇒ `n`). The token is **transparent and unsigned** — a locator, not a
-capability; an owned topic's `write:'owner'` policy still governs who may post.
-
-To act on it: pull the token from the URL, **JSON-decode it (do not hex-decode)**,
-reapply defaults, then hand the descriptor to `deriveTopicId` / `sub` / `pub`
-(or, over MCP, pass `region` + `name` to `axona_subscribe`).
+Keys: `v` version · `r` region · `n` name · `w` write (absent: `owner` if
+`o` is present, else `open`) · `o` owner · `net` network (absent:
+`production`) · `l` label (absent: `n`). The token is unsigned: a locator,
+not a capability.
 
 ```js
 function parseTopicLink(url) {
-  const m = url.match(/[#?&]topic=([A-Za-z0-9\-_]+)/);          // hash or query
+  const m = url.match(/[#?&]topic=([A-Za-z0-9\-_]+)/);
   if (!m) return null;
-  let t = m[1].replace(/-/g, '+').replace(/_/g, '/');           // base64url → base64
+  let t = m[1].replace(/-/g, '+').replace(/_/g, '/');
   t += '='.repeat((4 - t.length % 4) % 4);
-  const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t), c => c.charCodeAt(0))));
-  return { region: p.r, name: p.n, write: p.w ?? (p.o ? 'owner' : 'open'),
-           owner: p.o, network: p.net ?? 'production', label: p.l ?? p.n };
+  const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t), (c) => c.charCodeAt(0))));
+  const d = { region: p.r, name: p.n };
+  if (p.o) { d.owner = p.o; d.write = p.w ?? 'owner'; }
+  return { descriptor: d, network: p.net ?? 'production', label: p.l ?? p.n };
 }
-const descriptor = parseTopicLink(link);
-await peer.sub(descriptor, handler, { since: 'all' });          // descriptor → id derived internally
 ```
 
-## §5. Publish / Subscribe
+## §6. Publish, subscribe, unsubscribe
 
-### `peer.pub(topic, message, { signWith })` → `Promise<msgId>`
+### `peer.pub(topic, message, { signWith })` → `Promise<string>` (msgId)
 
-```js
-const msgId = await peer.pub(topic, { text: 'hi' }, { signWith: author });
-await peer.pub(topic, 'anon', { signWith: ANONYMOUS });   // anonymity is EXPLICIT
-```
+- `topic`: a descriptor. `message`: any JSON-serializable value.
+- `signWith`: REQUIRED. An author identity, or `ANONYMOUS` for an unsigned
+  publish. No default signer. The node key never signs.
+- Resolves with the `msgId` once the publish is handed to the mesh. This is
+  NOT a delivery acknowledgment. Confirm by observing the `msgId` on a
+  subscription, or with `pullOutcome` from another node.
+- `msgId` depends on the author and the body only. Not on time, sequence or
+  topic. Identical body, same author: identical `msgId`.
+- The kernel resends by itself (§22). Do not add retries.
+- Size: §13.
 
-- `topic` MUST be a descriptor (bare id rejected — the write policy is
-  verified from it). `message` is any JSON-serializable value.
-- `signWith` is REQUIRED: an AuthorIdentity or the `ANONYMOUS` sentinel.
-  There is no default signer; per-call authorship means switching the app's
-  active user NEVER reconnects the peer.
-- Returns the content-addressed `msgId` = `sha256(canonical({publisher, message}))`.
-  Re-publishing the identical payload+author = same msgId = a refresh
-  (hold-time extended, no duplicate delivery). Content addressing also means
-  a DIFFERENT author publishing the same body gets a different msgId.
-- **No delivery ack exists, ever** (author/transport unlinkability). Confirm
-  delivery by subscribing and observing your own msgId arrive. The kernel
-  retries internally (early re-send burst on cold nodes + background retry
-  until the publisher observes its own msgId); your code never retries.
+Throws `PublishError`: `PUBLISH_INVALID_TOPIC`, `TOPIC_REGION_REQUIRED`,
+`REGION_UNPOPULATED`, `PUBLISH_NO_PUBLISH_IDENTITY`, `PUBLISH_SIGN_FAILED`
+(`signWith` is not an author identity, the message cannot be serialized, or
+signing failed),
+`WRITE_POLICY_VIOLATION` (checked here and again at the root),
+`PUBLISH_INVALID_MESSAGE`, `PUBLISH_PAYLOAD_TOO_LARGE`.
 
-Throws (`PublishError`): `PUBLISH_INVALID_TOPIC`, `TOPIC_REGION_REQUIRED`,
-`PUBLISH_NO_PUBLISH_IDENTITY`, `WRITE_POLICY_VIOLATION` (checked locally
-before send AND at network ingress), `PUBLISH_SIGN_FAILED`,
-`PUBLISH_INVALID_MESSAGE`, `PUBLISH_PAYLOAD_TOO_LARGE` (over the cap — the
-cap is on the serialized envelope, default = the 16 KiB WebRTC interop floor).
-
-### `peer.sub(topic, handler, { since? })` → `Promise<Subscription>`
-
-```js
-const sub = await peer.sub(topicOrId, (env) => {
-  if (env.deleted) { removeFromUI(env.msgId); return; }   // retraction marker
-  render(env.message, env.signerPubkey, env.ts);
-}, { since: 'all' });
-await sub.stop();                    // this handle only
-await peer.unsub(topic);             // ALL local subs for the topic + network unsubscribe
-                                     // → { ok, removed }; idempotent
-```
+### `peer.sub(topic, handler, { since, standing })` → `Promise<Subscription>`
 
 | `since` | Delivers |
 |---|---|
-| omitted | live tail only — USE FOR heartbeats/presence (replayed heartbeats are noise) |
-| `'latest'` | newest cached message regardless of age, then live |
-| `'all'` | the cached history window (~24 h, bounded), then live |
-| `<ms-epoch>` | messages newer than the timestamp, then live |
+| omitted | live only. Use for presence and heartbeats. |
+| `'latest'` | the newest cached message whatever its age, then live |
+| `'all'` | the cached history, then live. Also clears this node's delivered-once record for the topic, so history a handler already saw arrives again. |
+| a number | messages stamped later than that ms timestamp, then live |
+| anything else | throws `SUBSCRIBE_INVALID_TOPIC` |
 
-Guarantees: exactly-once per msgId per subscriber (kernel dedups — write no
-"seen already?" code); signature verified before your handler runs
-(`env.signerPubkey` present ⟺ verified); replay ORDER is not guaranteed —
-derive ordering from `env.ts`/`env.seq`, and recency ONLY from `env.ts`.
+`standing: true` declares a standing lease on the topic: 6 h
+(`STANDING_LEASE_MS`), held by a root for at most 24 h
+(`STANDING_LEASE_MAX_MS`). Roots honour it only when run with the standing
+lease on. It is OFF by default.
 
-Throws: `SUBSCRIBE_HANDLER_MISSING`, `PUBLISH_INVALID_TOPIC` (a string that
-isn't a valid 66-hex id).
+The handler receives the three rows of §1:
 
-## §6. Reads without subscribing — `peer.pull`
+- **Message.** `row.ts` is the root's stamp and `row.seq` the root's dense
+  per-topic counter: a jump in `seq` means a row was missed. Every subscriber
+  sees the same `ts` for a message. Use it for order and for recency.
+- **Retraction.** `{ deleted: true, msgId, topic, ts, seq }`. No `message`.
+- **Termination.** `{ terminated: true, generation, topic, ts, seq }`. No
+  `message`, no `msgId`. The root ended the topic's generation. The kernel
+  has ALREADY stopped this subscription: no further row arrives on it. To
+  keep reading, call `peer.sub` again.
+
+A publisher subscribed to its own topic receives its own messages.
+A message is delivered once per node per publication; the record holds the
+last 8,192 deliveries (`APP_DEDUP_MAX`).
+
+Throws `SUBSCRIBE_HANDLER_MISSING`, `PUBLISH_INVALID_TOPIC` (a string that is
+not a 66-hex id, or a bad descriptor), `REGION_UNPOPULATED`,
+`SUBSCRIBE_INVALID_TOPIC` (bad `since`).
+
+### `sub.stop()` and `peer.unsub(topic)`
+
+`await sub.stop()` ends one handle. `await peer.unsub(topic)` ends every
+local handle for the topic and resolves `{ ok: true, removed }`. The network
+unsubscribe is sent when the last handle goes. Both are idempotent.
+
+## §7. Reads without subscribing
 
 ```js
-const env    = await peer.pull(msgId, { topic, timeoutMs: 1000 });  // exact message
-const latest = await peer.pull(null,  { topic });                    // topic's newest
-if (env) console.log(env.msgId, env.ts, env.message);
+const env  = await peer.pull(msgId, { topic, timeoutMs = 1000 });   // Envelope | null
+const last = await peer.pull(null,  { topic });                     // the topic's newest | null
+const out  = await peer.pullOutcome(msgId, { topic, timeoutMs = 1000 });
 ```
 
-**Returns the FULL Envelope (4.29.0+) or `null`.** Read the body at
-`env.message`. `null` = cache miss / expired — an expected outcome, not an
-error. (Kernels ≤4.28 returned the bare body — if you see code doing
-`const body = await peer.pull(...)` and using it directly, it predates 4.29
-and must be migrated to `env.message`.)
+`pull` returns the `Envelope` of §1, with the publisher's own `ts` and
+`seq`, or `null`. `null` covers three cases it cannot tell apart: a holder
+answered and has nothing, nobody answered in `timeoutMs`, a reply would not
+parse.
 
-Consistency tiers (nearest-replica reads):
-- `pull(msgId)` — **exact**: content-addressed, any replica's copy IS the copy.
-- `pull(null)` — **recent, not linearizable**: answered by the first replica
-  reached, which may be a beat behind the very newest until the cohort
-  converges. Deliberate (spreads hot reads off the root). If strict newest
-  matters, subscribe instead of polling pull-latest.
+`pullOutcome` takes the same arguments and returns the tagged outcome:
 
-A pull never returns a killed message (kill drops it from every cache). A
-successful pull slides the hold window forward (bounded at 48 h).
-Throws (`PullError`): `PULL_INVALID_MSGID`, `PULL_AXONS_UNREACHABLE`.
+| Outcome | Meaning |
+|---|---|
+| `{ kind: 'response', envelope }` | A holder answered and has it. |
+| `{ kind: 'response', envelope: null }` | ONE holder answered and has nothing. Not proof the network has nothing. |
+| `{ kind: 'timeout', timeoutMs }` | Nobody answered in time. |
+| `{ kind: 'invalid-response', reason }` | A reply arrived and would not parse. |
+| `{ kind: 'aborted' }` | The peer was closed by `closeUrgent()` while the pull waited. |
 
-## §7. Retraction — `peer.kill`
+`pull(null)` is answered by the first holder reached and can trail the
+newest message. For the strict newest, subscribe.
+
+Both throw `PullError`: `PULL_INVALID_MSGID` (not 64 characters and not
+`null`), `REGION_UNPOPULATED`; and `PUBLISH_INVALID_TOPIC` for a bad topic.
+
+## §8. Retraction
 
 ```js
-await peer.kill(topic, msgId, { signWith: author });   // DESCRIPTOR FIRST, like pub
-// → { ok }; { ok:false } = nothing to retract (normal, not an error)
+await peer.kill(topic, msgId, { signWith: author });   // → { ok: true }
 ```
 
-- Authorized by AUTHORSHIP: the network accepts the kill only if its signer
-  matches the original message's signer. Anonymous messages CANNOT be killed.
-- Subscribers receive `{ deleted: true, msgId, topic }` on their normal
-  handler. Best-effort redaction: a client already holding the plaintext
-  keeps it.
-- Distributed to the whole topic cohort with tombstones that ride every
-  internal history transfer — a late subscriber cannot be served the killed
-  copy.
-- **The most common field mistake in generated code is `peer.kill(msgId)`**
-  — there is no id-only form of any content operation. Descriptor first.
-- `unpub` and `touch` DO NOT EXIST in 4.x (touch is a callable no-op).
+- `topic` is a descriptor, first, as in `pub`. `msgId` is 64 lowercase hex.
+- The kill is signed with `signWith`. A root accepts it only when that key
+  signed the message it names. An `ANONYMOUS` message cannot be killed.
+- It resolves `{ ok: true }` as soon as the kill is DISPATCHED. It never
+  resolves `{ ok: false }`. A kill by the wrong author, or for a message
+  that is not there, is dropped by the root and the caller is NOT told.
+  Confirm a kill by its `deleted` row on a subscription.
+- Subscribers receive the retraction row. A client that already holds the
+  body keeps it: this is retraction, not erasure.
 
-Throws (`KillError`): `KILL_INVALID_MSGID`, `KILL_SIGN_FAILED`.
+Throws `KillError`: `KILL_INVALID_MSGID`; `KILL_SIGN_FAILED` (`signWith` is
+missing, is not an author identity, or signing failed). It does NOT mean
+"wrong author". Also `PUBLISH_INVALID_TOPIC` for a bad topic.
 
-## §8. Metrics
+`peer.unpub` does not exist. `peer.touch` exists and does nothing.
 
-Demand-driven: SUBSCRIBING to a topic's metrics is what turns publishing on.
+## §9. Metrics
 
 ```js
-// One-shot aggregate:
-const m = await peer.metrics(topicOrId, { timeoutMs: 1500 });
+const m = await peer.metrics(topic, { timeoutMs = 1500 });
 // { current_count, seq, subscribers, bytes, publishes, ts, signer, cohortSize, stale }
 
-// Live stream (preferred for any dashboard):
 import { metricTopic, deriveTopicId } from '@axona/protocol';
-await peer.sub(metricTopic(await deriveTopicId(topic)), (env) => {
-  const snap = JSON.parse(env.message);   // { topic, ts, by, current_count, seq, subscribers, bytes }
-}, { since: 'all' });                     // 'all' → latest + rolling ~48h history
+const sub = await peer.sub(metricTopic(await deriveTopicId(topic)), (row) => {
+  const snap = JSON.parse(row.message);
+  // { v: 1, topic, ts, by, current_count, seq, subscribers, bytes, publishes }
+}, { since: 'latest' });
 ```
 
-Aggregation semantics (every co-hosting root publishes its own snapshot):
-`subscribers` is **summed** across the cohort (each root sees only its
-subset); `current_count` / `seq` / `bytes` are **maxed** (they converge via
-anti-entropy). `seq` = total events ever (kills included); `current_count` =
-live now; the gap between them measures churn.
+- `metricTopic(id)` takes the 66-hex topic id, not a descriptor, and returns
+  an open descriptor `{ region, name: 'axona:metric:' + id }`.
+- Metrics are on demand. Subscribing to the metric topic asks the data
+  topic's roots to publish. Each root publishes its own snapshot every 20 s
+  (`METRICS_PUB_MS`) and stops 70 s after the last request
+  (`METRICS_LEASE_MS`).
+- `peer.metrics()` subscribes for `timeoutMs`, keeps each root's newest
+  snapshot, and combines them: `subscribers` is SUMMED; `current_count`,
+  `seq`, `bytes`, `publishes` are the MAXIMUM. `cohortSize` is how many roots
+  reported. `stale: true` means none did, and every count is then `0`.
+- `current_count`: messages cached now. `seq`: the root's message counter,
+  kills included.
+- Snapshots are published unsigned on an open topic. `signer` is `null` for
+  them. The counts are advisory: decorate with them, never authorize.
+- Silence is UNKNOWN, not zero. A snapshot whose `current_count` is `0` is
+  the answer "empty".
 
-TIMING CONTRACT: first snapshot at routing latency (~0.3 s; allow a few
-seconds under churn) · cadence ~20 s per rooting node while ≥1 metric
-subscriber remains · shut-off ~70 s after the last leaves · `stale:true` from
-the one-shot = the window closed empty (retry or use the stream) · **silence
-is UNKNOWN, never zero** — a `current_count: 0` snapshot is the real "empty".
-`metricTopic(id)` takes the RESOLVED 66-hex id, not the descriptor. Metrics
-are advisory, unauthenticated counts — decorate with them, never authorize.
-
-## §9. Hosting — serve without consuming
+## §10. Hosting
 
 ```js
-await peer.host();          // host this node's keyspace neighborhood (relay mode)
-await peer.host(topic);     // store + serve ONE topic, no handler, no delivery
-await peer.unhost(topic);   // counterpart; unhost() disables keyspace mode
-peer.rootedTopics();        // local sync introspection: topics this node roots
+await peer.host();          // → { ok: true, scope: 'keyspace' }
+await peer.host(topic);     // → { ok: true, scope: 'topic', topicId }  or THROWS
+await peer.unhost(topic);   // → { ok: true, scope: 'topic' }
+await peer.unhost();        // → { ok: true, scope: 'keyspace' }
+peer.rootedTopics();        // sync: [{ topicId, descriptor, current_count, seq, subscribers, bytes, publishes }]
 ```
 
-Use in long-running Node processes so a topic's history survives when every
-author is offline. Browser apps rarely host. Hosting makes the node a willing
-root/replica; it changes what the node STORES, not what your app receives.
+Hosting makes a node store and serve a topic without receiving it. Who may
+host a topic is decided by ADDRESS:
 
-## §10. Direct messages (node-to-node, not pub/sub)
+- The hosted set is held in memory and is not saved. After a restart the node
+  hosts nothing until `host()` is called again.
+- `peer.host()` accepts whatever topics land near this node's id. This is
+  what a relay runs.
+- `peer.host(topic)` throws `ROLE_OUT_OF_REGION` when the topic's region is
+  not this node's region, and `HOST_NOT_IN_NEIGHBOURHOOD` when K other known
+  nodes are closer to the topic's id than this node (K is 6 by default).
+  A node that knows fewer than K others is allowed.
+
+Owning a topic, publishing to it or wanting it kept are NOT reasons to host
+it. An application does not call `host(topic)` to keep its topic alive: a
+node that hosts a topic far from its address becomes a competing root, and
+writes it captures are never seen by readers. A topic's history is held by
+the nodes nearest its id. If none will be online, run a relay (Services
+Guide).
+
+## §11. Direct messages
 
 ```js
-peer.onMessage(async (fromNodeIdHex, msg) => ({ pong: msg.ping }));  // ONE handler; re-register replaces
-const reply = await peer.send(targetNodeIdHex, { ping: 1 });         // RPC — resolves with handler's return
-peer.notify(targetNodeIdHex, { fyi: 1 });                            // fire-and-forget
+peer.onMessage(async (fromNodeIdHex, message) => ({ pong: message.ping }));  // ONE handler; a second call replaces it
+const reply = await peer.send(targetNodeIdHex, { ping: 1 });                 // resolves with the handler's return
+await peer.notify(targetNodeIdHex, { fyi: 1 });                              // resolves when queued, not when delivered
 ```
 
-Targets a NODE (a session/device), not an author — for person-to-person use
-an inbox topic. Target must be currently known (`peer.peers()`). Errors
-thrown inside a remote handler survive the wire with class + code intact.
-Throws `TypeError` (bad hex), `TRANSPORT_PEER_UNREACHABLE`.
+These address a NODE, which is one session of one device. A node id changes
+on every reconnect. To reach a person, use an inbox topic. The target must
+have an open channel to this node. An `AxonaError` thrown in the remote
+handler arrives with its class and `code`. Throws `TypeError` (not 66-hex)
+and `TransportError`: `TRANSPORT_NOT_STARTED`, `TRANSPORT_PEER_UNREACHABLE`,
+`TRANSPORT_CHANNEL_CLOSED`, `TRANSPORT_TIMEOUT`.
 
-## §11. Introspection + events
+## §12. Introspection and events
 
 ```js
-peer.peers()                    // ['<66-hex>', ...] current synaptome
-peer.health()                   // sync, poll-safe: { nodeId, synaptomeSize, peers, subscriptions,
-                                //   axonRoles:[{topic,isRoot,children,cacheSize}], hosting,
-                                //   wireVersion, started, transport:{...}|null, meshDegraded }
-await peer.lookup(bigIntKey)    // iterative routed walk → { found, hops, time, path: bigint[] }
-peer.onPeerJoin(fn) / peer.onPeerLeave(fn)      // → unsubscribe fns
-peer.onLog('warn', (msg, ctx) => {})            // levels: debug|info|warn|error (LEVEL FIRST)
-peer.onError(err => {})                          // async background AxonaErrors
-peer.onUpgradeRequired(err => {})                // wire mismatch: err.context.downloadUrl
+peer.peers()                               // ['<66-hex>', …] routing-table MEMBERS. Not live channels.
+transport.meshBoundCount()                 // live authenticated WebRTC channels (web transport)
+peer.health()                              // sync; see below
+await peer.lookup(bigintKey)               // { path, hops, time, found, stalled, reason, fail, closest } | null
+const off = peer.onPeerJoin((nodeIdHex, event) => {});     // returns an unsubscribe function
+const off2 = peer.onPeerLeave((nodeIdHex, event) => {});
+const off3 = peer.onLog('warn', (msg, context) => {});     // LEVEL FIRST: 'debug' | 'info' | 'warn' | 'error'
+const off4 = peer.onError((err) => {});                    // registers; NOTHING in the kernel calls it at 4.176.1
+const off5 = peer.onUpgradeRequired((err) => {});          // registers; NOTHING calls it at 4.176.1. Catch UPGRADE_REQUIRED from connect()
 ```
 
-`health().meshDegraded === true` sustained across polls = the mesh's open
-channels materially exceed authenticated binds (routing-truth warning); a
-single tick can be a mid-handshake transient.
+`peer.health()` returns `{ nodeId, synaptomeSize, degree, peers,
+subscriptions, axonRoles, axonRolesComplete, hosting, admission, rewarm,
+wireVersion, lookahead, servingCapable, perimeter, pex, noPath, started,
+transport, meshDegraded }`.
 
-## §12. Envelopes + verification (low-level; the kernel does this for you)
+- `axonRoles`: `[{ topic, isRoot, nature, holder, subscribers, children,
+  cacheSize, lastReplicaAt, lastReplicaAgeMs, backupOf }]`.
+  `axonRolesComplete: false` means the roles could not be read, NOT that
+  there are none.
+- `transport`: `{ boundCount, meshChannels, meshOpen, meshBound,
+  bridgeState, signaling }`, or `null` for a transport that does not report.
+- `meshDegraded`: at least 2 open channels and at least 2 more open than
+  authenticated. One reading can be a handshake in flight.
+- `admission.capacity.servicePressure` and `.helloPressure` say whether a
+  node is keeping up with the roles it holds. A node may refuse a role while
+  newly joined (`ROLE_GRACE_MS`, 90 s) or at `MAX_ROLES` (96). A refused
+  publish is passed to a node that can take it.
+
+A health watchdog reads `transport.meshBoundCount()`. A member whose channel
+has closed stays in `peer.peers()`.
+
+## §13. Envelopes, verification, size
 
 ```js
-const env = await buildEnvelope({ topic, message, ts?, seq?, identity, sign: true });
-const res = await verifyEnvelope(env);   // { ok, reason?, signed } — an OBJECT, test res.ok
-const id  = await computeMsgId({ publisher: env.signerPubkey, message: env.message });
-const fr  = checkFreshness(env, { now?, maxSkewMs? });   // ±5 min live-ingress window
+import { buildEnvelope, verifyEnvelope, computeMsgId, checkFreshness,
+         WIRE_FRAME_CEILING, WIRE_FRAME_RESERVE, WIRE_BODY_MAX, wireBodyBytes } from '@axona/protocol';
+
+const env = await buildEnvelope({ topic, message, ts, seq, identity, sign: true });
+const res = await verifyEnvelope(env);     // { ok, reason?, signed }  — an OBJECT: test res.ok
+const id  = await computeMsgId({ publisher: env.signerPubkey ?? null, message: env.message });
+const fr  = checkFreshness(env, { now, maxSkewMs });   // { ok, reason?, drift? }
 ```
 
-**`if (!(await verifyEnvelope(env)))` is always false** — the result is a
-truthy object; test `.ok`. `verifyEnvelope` checks signature + msgId, NOT
-freshness (replay of cached history is legitimate). The signature covers the
-domain-tagged core `axona:pubsub-envelope:v2` including the full descriptor —
-a message cannot be replayed onto a different topic.
+**Who verifies.** A root verifies signature and `msgId` when it takes a
+publish, and refuses one whose signed `ts` is more than 5 minutes from its
+own clock (`MAX_PUBLISH_SKEW_MS`). The signature covers
+`{ d: 'axona:pubsub-envelope:v2', seq, ts, topic, message }`, so a message
+cannot be moved to another topic.
 
-## §13. Errors — the full taxonomy
+**Do not call `verifyEnvelope` on a row a handler received.** Delivery
+replaces `ts` and `seq` with the root's values, and the signature covers the
+publisher's. The call returns `{ ok: false, reason: 'bad_signature' }` for a
+valid signed message. To check a signature yourself, `pull` the message by
+`msgId` and verify that envelope: `pull` returns it with the publisher's own
+`ts` and `seq`. Require `res.ok`, `res.signed === true` and
+`env.msgId === msgId`. The kernel does not compare a pull reply with the id
+asked for, and an unsigned envelope verifies `{ ok: true, signed: false }`.
 
-All thrown errors extend `AxonaError { code, cause?, context? }`. Switch on
-`.code` (stable), never on message text. `import { ErrorCodes } from '@axona/protocol'`.
+**Size.** One publish must fit one frame on the wire.
 
-| Class | Codes |
-|---|---|
-| `IdentityError` | `IDENTITY_KEYGEN_FAILED` · `IDENTITY_LOAD_FAILED` · `IDENTITY_INVALID_FORMAT` |
-| `TransportError` | `TRANSPORT_NOT_STARTED` · `TRANSPORT_PEER_UNREACHABLE` · `TRANSPORT_TIMEOUT` · `TRANSPORT_CHANNEL_CLOSED` · `TRANSPORT_HELLO_FAILED` |
-| `PublishError` | `PUBLISH_INVALID_TOPIC` · `PUBLISH_SIGN_FAILED` · `PUBLISH_NO_PUBLISH_IDENTITY` · `TOPIC_REGION_REQUIRED` · `WRITE_POLICY_VIOLATION` · `PUBLISH_REPLICATION_FAILED` · `PUBLISH_PAYLOAD_TOO_LARGE` · `PUBLISH_INVALID_MESSAGE` |
-| `SubscribeError` | `SUBSCRIBE_INVALID_TOPIC` · `SUBSCRIBE_ATTACH_FAILED` · `SUBSCRIBE_HANDLER_MISSING` |
-| `KillError` | `KILL_INVALID_TOPIC` · `KILL_INVALID_MSGID` · `KILL_SIGN_FAILED` |
-| `PullError` | `PULL_INVALID_MSGID` · `PULL_AXONS_UNREACHABLE` |
-| `MetricsError` | `METRICS_AXONS_UNREACHABLE` |
-| `UpgradeRequiredError` | `UPGRADE_REQUIRED` (WS close 4426) |
-
-NOT errors (expected outcomes): `pull → null`, `kill → { ok:false }`,
-`ready → { ready:false }`. Wire-format helpers: `isWireError(obj)`,
-`fromWire(obj)`, `err.toWire()` — remote `onMessage` errors survive
-serialization typed.
-
-## §14. Persistence
-
-```js
-import { FilePersistence }      from '@axona/protocol/persistence/file.js';       // Node
-import { IndexedDBPersistence } from '@axona/protocol/persistence/indexeddb.js';  // browser
-import { InMemoryPersistence }  from '@axona/protocol';                            // tests
-const peer = new AxonaPeer({ ..., persist: new FilePersistence({ dir: './state' }) });
-```
-
-The adapter contract is three async methods: `load(key)`, `save(key, value)`,
-`delete(key)`. With `persist` wired the peer auto-checkpoints identity,
-subscriptions, synaptome, and hosting state. MOST APPS NEED NONE OF THIS —
-the full persistence story is usually `createAuthorIdentity({ persistAs })`
-plus re-subscribing on startup (the `since` replay covers the gap).
-
-## §15. Large payloads — std/chunk
-
-Single publishes over ~15 KB are unreliable on real WebRTC paths (hard cap
-256 KB). Never hand-roll chunking:
-
-```js
-import { publishChunkedBytes, receiveChunkedBytes } from '@axona/protocol/std/chunk.js';
-await publishChunkedBytes(peer, bytes /* Uint8Array */, {
-  topic, signWith: author, meta: { filename: 'a.png', mime: 'image/png' } });
-await receiveChunkedBytes(peer, topic, {
-  onComplete: ({ bytes, meta }) => {}, onProgress: ({ received, total }) => {},
-});
-```
-
-`publishChunkedBytes` verifies what the mesh cached and re-publishes gaps
-(reload subscribers can reassemble from replay — no hand-tuned throttle).
-The promise-form receiver rejects naming the missing indices on timeout — it
-never hangs. Files are capped to the per-topic replay-cache ceiling.
-
-## §16. Interoperable bodies — std/message
-
-Topics are shared space — other Axona apps may read yours. Wrap text bodies:
-
-```js
-import { makeMessage, readMessage } from '@axona/protocol/std/message.js';
-await peer.pub(topic, makeMessage('hello', { customField: 1 }), { signWith: author });
-const { text } = readMessage(env.message);   // tolerant of other apps' shapes
-```
-
-Skipping this is why cross-app readers render `[object Object]`.
-
-## §17. Agent legibility
-
-```js
-await peer.setAuthorClass('agent', { signWith: author, label: 'my-bot' });
-const c = await peer.getAuthorClass(authorId);  // { class: 'agent'|'human'|'unstated', label?, ts? }
-```
-
-An AI publishing autonomously SHOULD declare `'agent'` — voluntary signed
-provenance. Absence reads as `'unstated'`, never `'human'`. Some apps
-(axona.chat) HIDE messages from undeclared authors — declare a class or your
-messages may be invisible to humans.
-
-## §18. THE BEHAVIORAL MODEL — what the network actually does
-
-This section prevents the "it must be broken" class of agent error. Compare
-observed behavior against these expectations BEFORE concluding a defect.
-
-### 18.1 Delivery timing (healthy warm topic)
-- Publish → subscriber delivery: sub-second to ~2 s cross-region.
-- Fresh `since:'all'` subscriber: replay begins within ~1–15 s of subscribing.
-- **A subscriber that has existed for <20 s can read 0 messages spuriously**
-  (newcomer reachability: its neighbors haven't yet learned routes to it).
-  A test that subscribes and immediately checks is measuring the wrong thing
-  — the subscriber must outlive its first renewal cycle (~15–20 s) before a
-  zero is meaningful. NEVER use one-shot fresh clients as a health check.
-
-### 18.2 Roots, churn, and healing
-- Each topic has an emergent root (the closest live node) plus a replicated
-  cohort of the K-closest. Nobody elects it; proximity appoints it.
-- When a root dies: subscribers' periodic renewals re-attach automatically;
-  a warm backup takes over gap-free. Your app sees at most a brief pause.
-- When a WRONG or competing root appears (e.g. a briefly-connected node that
-  happened to sit closer): reconciliation converges via beacons, cohort
-  anti-entropy, and each standing root's periodic self-verification —
-  **worst-case heal ≈ 45 s** (the self-verify cadence), typically 0–8 s
-  (eager cohort push). During the window a topic can transiently serve from
-  two places; both converge to the union of history.
-- After any root transition, old + new holders reconcile to the UNION of
-  cache + tombstones — a `since:'all'` subscriber attaching mid-transition
-  still replays the full timeline.
-
-### 18.3 The publish path (why you don't retry)
-One `pub()` triggers, automatically: lookup-assisted routing toward the true
-root · an early re-send burst if the node is freshly joined (~1 s window) ·
-a background retry each ~5 s tick until the publisher OBSERVES its own msgId
-(echo through any stamped path), bounded by tries/TTL · eager replication of
-the stamped message across the topic cohort. Do not add app-level retries —
-they are already there and idempotent (msgId dedup).
-
-### 18.4 Ephemeral publisher durability (4.30.0)
-A publisher whose own node becomes the topic's root (common for fresh/rare
-topics: the publisher is often the closest node briefly) historically could
-exit before its history replicated — the message died with the process. As
-of 4.30.0 the publish is not internally "confirmed" until the cohort
-replicate has dispatched, and `peer.leave()`'s drain waits on that evidence.
-THE RULE: `await peer.pub(...); await peer.leave();` — never bare
-`process.exit()` after publishing. For maximum assurance on a critical
-one-shot post, confirm by reading back: open a second fresh session and
-`pull(msgId)` or `sub` with `since:'all'` — observing the msgId from an
-independent session is proof of durable placement.
-
-### 18.5 Presence and recency
-`env.ts` (publish time) is the ONLY recency input. Replay delivers old
-messages NOW; arrival-time stamping resurrects the departed. Presence
-subscriptions omit `since` (live-only). Keep the max `ts` per author.
-
-### 18.6 Storage model
-Axona is a live messaging fabric, NOT a database: ~24 h hold (48 h ceiling),
-bounded per-topic queue (1024 msgs / 16 MB), per-author quota (¼ of an open
-topic's queue). Re-publishing identical content refreshes its hold. An
-archive is your app's job.
-
-### 18.7 Environment gotchas (all field-observed)
-- Firefox + dev server on IPv6 loopback (`::1` — Vite's default): ZERO ICE
-  candidates, misleading "TURN broken" errors. Fix: `server.host='127.0.0.1'`.
-- Bundlers: alias `node-datachannel` (+`/polyfill`) to an empty stub for
-  browser builds; clear the bundler dep cache after changing the kernel pin.
-- HTTPS mandatory in browsers (`crypto.subtle`). Node ≥20.
-- Multiple tabs = independent peers (fine; each is a node).
-- Testnet and production are wire-compatible but SEPARATE networks.
-
-## §19. Infrastructure facts an app needs
-
-- **Bridges** (the only fixed infra, used only to START connections):
-  testnet `wss://testnet.axona.net` (newest kernel — this file's target);
-  production `wss://bridge.axona.net` (east) + `wss://bridge-west.axona.net`
-  (west, federated — one connectome), typically one release behind. Bridges
-  cannot read payloads (end-to-end between peers), cannot forge publishes
-  (author-signed), and gate admission by wire version (close 4426 mismatch).
-- **`GET /healthz`** on any bridge returns `{ status, version, kernelVersion }`
-  — the way to check which kernel a network runs before pinning.
-- **Relays** keep topics alive when no author is online: any always-on Node
-  peer that calls `peer.host()`. If your app's topics matter offline, run one
-  (`axona-relay` package: `RELAY_NETWORK=testnet npm start`) or rely on the
-  public fleet's keyspace hosting.
-- **Bridge directory**: bridges advertise on the open topic
-  `axona:bridge-directory` (region `useast`); clients rank + fail over.
-  Federation checks must use this WARM topic, never a cold fresh one.
-- **Durability model**: a topic is replicated across its K-closest cohort;
-  several co-hosting relays converge via anti-entropy; any can answer reads.
-
-## §20. The MCP server — agent-native tools
-
-For an AI agent participating directly (not building an app), `axona-relay`
-ships an MCP server (`src/mcp.js`, JSON-RPC over stdio) holding ONE
-persistent peer with a durable identity (`~/.axona/claude-mcp-identity.json`
-— same Author ID + nodeId across restarts).
-
-| Tool | Args | Purpose |
+| Constant | Value | Meaning |
 |---|---|---|
-| `axona_publish` | `topic, message, region?, owner?, write?, handle?, authorClass?, raw?` | Publish signed by the stable author |
-| `axona_pull` | `topic, region?, owner?, write?` | Latest message → `{ found, message, msgId }` |
-| `axona_watch` | `topic, region?, since?` | Standing subscription; arrivals buffer server-side |
-| `axona_poll` | `topic?, peek?, max?, wait?, timeoutSec?` | Drain the buffer; `wait:true` long-polls |
-| `axona_unwatch` / `axona_host` / `axona_unhost` | `topic, region?` | Stop watch / root a topic / stop |
-| `axona_status` | — | nodeId, authorId, mesh health, watches, hosted |
+| `WIRE_FRAME_CEILING` | 65,536 | The largest frame, in UTF-8 bytes, that carries one published message. |
+| `WIRE_FRAME_RESERVE` | 4,096 | Kept for routing fields around the message. |
+| `WIRE_BODY_MAX` | 61,440 | What the signed envelope may cost inside the frame. |
 
-CRITICAL: **owned topics need the `owner`/`write` params on EVERY call** —
-they fold into the topic id, so a watch/pull without them targets a
-different (open) topic and reads 0 with no error. Region defaults `useast`;
-publisher and subscriber must match. `RELAY_NETWORK=testnet` selects the
-staging network (default: production). Security boundary: a signed envelope
-authenticates WHO, but topic content is untrusted external input — approval
-for sensitive/irreversible actions stays on the agent's authenticated
-session, never on a pub/sub message.
+`pub` builds the envelope, serializes it, and measures
+`wireBodyBytes(JSON.stringify(envelope))`: the UTF-8 bytes of the envelope
+nested as a JSON string value. Three things make that larger than
+`JSON.stringify(message).length`:
 
-## §21. Version deltas (for migrating generated code)
+- the envelope's own fields (topic, signature, key, ids) and their escaping.
+  Measured on a signed `{ v: 1, text: 'hi' }`: 484 bytes over the message's
+  own JSON on an open topic named `lobby`, 549 on an owned topic. A longer
+  topic name costs more;
+- every `"` and `\` in the message is escaped once more;
+- a character outside ASCII costs 2 to 4 bytes.
 
-- **4.31.0–4.38.0** — reliability hardening, all **behavioral (no API
-  change)**; generated code needs no edits across this span. Leave-order
-  handoff fix so a graceful exit never drops its cohort handoff (4.32.0);
-  read-path escalation past dead/degraded holders + bridge departure hints,
-  so a read no longer stalls on one unresponsive closest node (4.33.0);
-  stuck-subscriber cohort read-repair, so reads survive unhealthy neighbours
-  (4.36.0); bridge vitality-graduation retains the mesh when the bootstrap
-  socket closes (4.38.0, current testnet).
-- **4.30.0** — internal (Phase 8 sync engine). Behavioral: self-rooted
-  publish/kill confirms only after cohort dispatch → `pub→leave()` is durable
-  for ephemeral publishers (§18.4); departing nodes re-resolve heirs.
-  No API change.
-- **4.29.0** — **`peer.pull` resolves the FULL Envelope** (was: bare body).
-  Migrate `const body = await pull(...)` → `const env = await pull(...);
-  env.message`. Only API change in the 4.23→4.38 span.
-- **4.28.1** — root self-verification restored on standalone peers (heal
-  ≤45 s worst case; was: interloper roots could persist). Behavioral only.
-- **4.23.0–4.27.1** — canonical regions, acked leave-handoff, role natures,
-  join-storm hardening. No API change.
-- **4.x from 3.6.0** — same public surface; routing/reliability rebuilt
-  underneath. `unpub` removed, `touch` a no-op (4.3.0).
-- **From 2.x/3.x** — two identity factories (no `deriveIdentity`),
-  descriptor topics (no strings), explicit per-publish `signWith`.
+Over the limit `pub` throws `PUBLISH_PAYLOAD_TOO_LARGE` with `err.context`
+`{ topic, size, bodyBytes, max, frameCeiling }`: `bodyBytes` is the measured
+cost. Bytes, files and anything that can grow go through
+`publishChunkedBytes` (§17).
+
+## §14. Errors
+
+Thrown errors extend `AxonaError { name, code, message, cause?, context }`.
+Switch on `err.code`. `import { ErrorCodes } from '@axona/protocol'`. Plain
+`TypeError` and `RangeError` are noted where a call throws them.
+
+| Code | Class | Thrown by | Meaning |
+|---|---|---|---|
+| `MESH_UNREACHABLE` | `MeshUnreachableError` | `connect` | No live WebRTC channel inside `ready.timeoutMs`. |
+| `UPGRADE_REQUIRED` | `UpgradeRequiredError` | transport start, so `connect` | Wire versions differ: the bridge closes with code 4426, and `context` is `{ reason, serverVersion, clientVersion, downloadUrl? }`. ALSO thrown when the bridge handshake fails for another cause: read `context.reason` (`'wire_version_mismatch'`, `'peer_too_old'`, `'handshake_timeout'`, `'socket_closed_pre_handshake'`, `'malformed_server_hello'`). |
+| `IDENTITY_INVALID_FORMAT` | `IdentityError` | `createNodeIdentity`, `loadIdentity` | Bad lat/lng, unknown region override, malformed stored identity. |
+| `IDENTITY_KEYGEN_FAILED` | `IdentityError` | both identity factories | Web Crypto could not make an Ed25519 key. |
+| `IDENTITY_LOAD_FAILED` | `IdentityError` | `dumpIdentity`, `loadIdentity` | The private key could not be exported or imported. |
+| `TRANSPORT_NOT_STARTED` | `TransportError` | `send`, `notify`, `join` | The transport is not running. |
+| `TRANSPORT_PEER_UNREACHABLE` | `TransportError` | `send` | No channel to the target, or it went away. |
+| `TRANSPORT_CHANNEL_CLOSED` | `TransportError` | `send` | The channel closed under the request. |
+| `TRANSPORT_TIMEOUT` | `TransportError` | `send` | No reply in time. |
+| `PUBLISH_INVALID_TOPIC` | `PublishError` | `pub` `sub` `unsub` `pull` `pullOutcome` `kill` `host` `unhost` `metrics` | Not a descriptor; empty `name`; unknown region; bad owner or `write`; a string that is not a 66-hex id; a bare id where a descriptor is required. |
+| `TOPIC_REGION_REQUIRED` | `PublishError` | topic calls | No region given and the node has none to supply. |
+| `REGION_UNPOPULATED` | `PublishError` / `SubscribeError` / `PullError` | `pub` / `sub` / `pull`, `pullOutcome` | This node found no live node in the topic's region (§5). |
+| `PUBLISH_NO_PUBLISH_IDENTITY` | `PublishError` | `pub`, `setAuthorClass` | No `signWith`. |
+| `PUBLISH_SIGN_FAILED` | `PublishError` | `pub` | `signWith` is not an author identity, or building the envelope failed. A message that cannot be serialized (a cycle, a BigInt) lands HERE. |
+| `WRITE_POLICY_VIOLATION` | `PublishError` | `pub` | The signer is not the owner of a `write: 'owner'` topic. |
+| `PUBLISH_INVALID_MESSAGE` | `PublishError` | `pub` | `JSON.stringify` of the built envelope threw. A cyclic or BigInt message fails earlier, as `PUBLISH_SIGN_FAILED`. |
+| `PUBLISH_PAYLOAD_TOO_LARGE` | `PublishError` | `pub` | Over `WIRE_BODY_MAX` (§13). |
+| `ROLE_OUT_OF_REGION` | `PublishError` | `host(topic)` | The topic is in another region. |
+| `HOST_NOT_IN_NEIGHBOURHOOD` | `PublishError` | `host(topic)` | Enough known nodes are closer to the topic's id. |
+| `SUBSCRIBE_HANDLER_MISSING` | `SubscribeError` | `sub` | `handler` is not a function. |
+| `SUBSCRIBE_INVALID_TOPIC` | `SubscribeError` | `sub` | An invalid `since` value. (A bad TOPIC raises `PUBLISH_INVALID_TOPIC`.) |
+| `KILL_INVALID_MSGID` | `KillError` | `kill` | `msgId` is not 64 lowercase hex. |
+| `KILL_SIGN_FAILED` | `KillError` | `kill` | `signWith` missing or not an author identity, or signing failed. |
+| `PULL_INVALID_MSGID` | `PullError` | `pull`, `pullOutcome`, `getAuthorClass` | `msgId` (or the author id) is not 64 characters. |
+| `PULL_AXONS_UNREACHABLE` | `PullError` | `pull` | The peer has no pull support wired. Not seen on a peer from `connect()`. |
+| `TOUCH_INVALID_MSGID` / `TOUCH_SIGN_FAILED` | `TouchError` | `touch` | `touch` does nothing. Do not call it. |
+| `PERSIST_UNSUPPORTED_NAMESPACE` | `AxonaError` | never reaches a caller | A persistence namespace has no writer. The kernel catches it and logs `persist-namespace-unsupported` at `error` level (`onLog`). |
+
+Defined in `ErrorCodes` with no throw site at 4.176.1:
+`TRANSPORT_HELLO_FAILED`, `PUBLISH_REPLICATION_FAILED`,
+`SUBSCRIBE_ATTACH_FAILED`, `KILL_INVALID_TOPIC`, `TOUCH_INVALID_TOPIC`,
+`METRICS_AXONS_UNREACHABLE`, `UNPUB_INVALID_TOPIC`, `UNPUB_PUBLIC_TOPIC`,
+`UNPUB_SIGN_FAILED`. Do not write handlers that depend on them.
+
+Not `AxonaError`s: the `TypeError`s of `connect()`; its `AbortError`
+(`err.name === 'AbortError'`, `err.code === 'ABORT_ERR'`); the plain `Error`
+of `publishChunkedBytes` (too many messages) and of `receiveChunkedBytes`
+(timeout); the `TypeError` of `createManagedSession` (a required callback is
+missing); `RangeError` from `setAuthorClass` (unknown class) and from
+`deriveTopicId` called directly.
+
+NOT errors: `pull → null`, `ready → { ready: false }`, `leave → { closed:
+false }`, `getAuthorClass → { class: 'unstated' }`, `metrics → { stale:
+true }`.
+
+`isWireError(obj)`, `fromWire(obj)` and `err.toWire()` carry a typed error
+across `peer.send`.
+
+## §15. Persistence
+
+MOST APPLICATIONS NEED NONE OF THIS. An application's whole persistence is
+its author key (§2) and subscribing again on start.
+
+```js
+import { FilePersistence }      from '@axona/protocol/persistence/file.js';       // Node:    { dir = './.axona', lock = true }
+import { IndexedDBPersistence } from '@axona/protocol/persistence/indexeddb.js';  // browser: { dbName, log }
+import { InMemoryPersistence }  from '@axona/protocol';                            // tests
+const peer = new AxonaPeer({ domain, node, nodeIdentity, transport, persist: new FilePersistence({ dir: './state' }) });
+```
+
+`connect()` does not take `persist`: it is an `AxonaPeer` constructor option
+(manual assembly, §4). An adapter implements `load(key)`, `save(key, value)`,
+`delete(key)`. The peer writes three keys: `synaptome`, `subscriptions`,
+`wireVersion`. The node identity is NEVER written and never loaded.
+
+## §16. std/message
+
+```js
+import { makeMessage, readMessage, readSender, MESSAGE_FORMAT } from '@axona/protocol/std';
+```
+
+| Call | Returns |
+|---|---|
+| `makeMessage(text, extra = {})` | `{ v: 1, text: String(text ?? ''), ...extra }`. Validates nothing. A key named `v` or `text` in `extra` OVERWRITES the field. |
+| `readMessage(body)` | A STRING. `body.text` if a string; else `body.message` if a string; a string body as is; `''` for `null`; any other object as JSON. |
+| `readSender(row, len = 8)` | The first `len` hex characters of `row.signerPubkey`; else of `row.message.node` or `.from`; else `'(unknown)'`. |
+
+The sender is the envelope's `signerPubkey`. It is not carried in the body.
+
+axona-chat 0.126.0 publishes `makeMessage(text, { handle, authorClass,
+replyTo })`. It shows a message whose body declares no `authorClass`, with
+no badge, and lists a sender as present only when the body carries one. A
+client that wants to appear there sends those fields. The MCP server sends
+`{ v: 1, text, handle, authorClass }`.
+
+## §17. std/chunk
+
+```js
+import { publishChunkedBytes, receiveChunkedBytes, chunkBytes, createReassembler,
+         stringToBytes, bytesToString, rawChunkSize,
+         DEFAULT_MAX_MESSAGE_BYTES, CHUNK_FORMAT } from '@axona/protocol/std';
+```
+
+### `publishChunkedBytes(peer, bytes, options)` → `Promise<{ topic, fileId, n, msgIds, repaired }>`
+
+| Option | Default | Meaning |
+|---|---|---|
+| `topic` | required | Descriptor to publish to. |
+| `signWith` | required | Author identity or `ANONYMOUS`. |
+| `name`, `mime` | `'file'`, `'application/octet-stream'` | Carried in the manifest. |
+| `meta` | none | Any JSON value, carried in the manifest. |
+| `maxMessageBytes` | 15,360 (`DEFAULT_MAX_MESSAGE_BYTES`) | Size of each chunk message. 10,752 raw bytes fit in one (`rawChunkSize()`). |
+| `throttleMs` | 12 | Pause between publishes. |
+| `cacheSize` | 1,024 | The transfer is REFUSED (a plain `Error`) when it needs more messages than this: one manifest plus `n` chunks. |
+| `verify` | `true` | After publishing, subscribe briefly, read back what the mesh holds and publish the gaps again. Best-effort; never throws. |
+| `verifyRounds`, `verifyWaitMs` | 4, 1,500 | Read-back passes and the wait in each. |
+
+`n` is the chunk count. `msgIds` are the envelope ids of every message
+published, repeats included: keep them to `kill` the transfer. `repaired`
+counts messages published again by the verify pass. At the defaults the
+largest file is 1,023 × 10,752 bytes, about 10.5 MiB.
+
+### `receiveChunkedBytes(peer, topic, { timeoutMs = 30000, onProgress })` → `Promise<{ bytes, name, mime, size, meta, id, msgIds }>`
+
+Subscribes with `since: 'all'`, resolves with the FIRST file to complete,
+stops its own subscription, and REJECTS with a plain `Error` after
+`timeoutMs` naming what is missing. `onProgress` receives `{ id, have,
+total }`: file id, chunks held, chunks expected (`null` until known).
+`msgIds` are that file's envelope ids as seen by this receiver.
+
+### Lower level
+
+- `chunkBytes(bytes, { name, mime, meta, maxMessageBytes, fileId })` →
+  `{ messages, fileId, n }`. `messages[0]` is the manifest
+  `{ f: 1, k: 'm', id, n, size, name, mime, meta? }`; the rest are chunks
+  `{ f: 1, k: 'c', id, i, n, d: <base64> }`.
+- `createReassembler(onComplete, { onProgress, fileId })` →
+  `{ accept(message) → boolean, missing(id?), have(id?), total(id?) }`.
+  Feed it `row.message` from your own subscription. It tracks every file on
+  the topic by id and calls `onComplete({ id, name, mime, size, bytes, meta })`
+  once per file. Use this for a topic that carries a stream of files.
+  Completion means every index is present, not a count of messages.
+
+## §18. std/environment
+
+Decides when this runtime can no longer serve. Client only: a browser page
+or an interactive Node process, never a relay.
+
+```js
+import { EnvironmentMonitor, attachBrowser, attachNode, MONITOR_DEFAULTS, SIGNALS } from '@axona/protocol/std';
+
+const monitor = new EnvironmentMonitor({ onLoss, onReady, onDiagnostic, ...overrides });
+const detach  = attachBrowser(monitor, window, document, { hiddenGraceMs: hiddenGraceMs(window) });
+// Node:  import os from 'node:os';  const detach = attachNode(monitor, { os });
+```
+
+| Member | Meaning |
+|---|---|
+| `onLoss({ reason, urgent, hardDeadlineMs? })` | Serving became impossible. `urgent`: close now. Otherwise leave with that deadline. |
+| `onReady({ reason })` | Serving became possible again. |
+| `onDiagnostic({ kind, detail? })` | Logged, never acted on: `event-loop-lag`, `clock-step`, `connection-hint`. |
+| `monitor.serving` | `true` when no blocking condition stands. |
+| `monitor.blocking` | A `Set` of `'hidden' \| 'pagehidden' \| 'frozen' \| 'offline' \| 'suspended' \| 'stressed' \| 'follower'`. |
+| `monitor.signal(kind, detail)`, `monitor.tick(expectedMs)` | What the adapters call. An application calls neither. |
+
+A managed session REPLACES `onLoss` and `onReady` (§19). Pass them only when
+using the monitor without a session.
+
+What ends serving, from `SIGNALS` and `MONITOR_DEFAULTS`:
+
+| Condition | Action | Deadline |
+|---|---|---|
+| tab hidden (after the grace) | orderly leave | 1,500 ms |
+| `pagehide` | orderly leave | 1,000 ms |
+| page frozen | urgent close | none |
+| browser offline; Node with no non-loopback interface | urgent close | none |
+| wake from OS sleep: wall clock ahead of the monotonic clock by over 2,500 ms in one tick (`sleepDriftMs`) | urgent close | none |
+| stress: ticks over 1,000 ms late (`stressLagMs`), or heap at 90% of its limit (`memStressRatio`), for 10 s (`stressSustainMs`) | orderly leave | 1,500 ms |
+
+Serving returns when every condition has cleared; after stress, after 10 s
+of good ticks (`stressRecoverMs`); after a sleep, after 2 ticks within 350 ms
+of each other (`stabilizeTicks`, `stableTickMaxMs`). A node cut off while
+its document is hidden returns only when the document is visible.
+
+`attachBrowser(monitor, win, doc, { baseMs = 1000, fastMs = 250,
+hiddenGraceMs = 0 })` returns a detach function.
+
+- `hiddenGraceMs` is how long a tab that goes hidden WHILE SERVING waits
+  before the leave. The default is 0: leave at once. THE APPLICATION sets it;
+  pass `hiddenGraceMs(window)` (§20). Becoming visible inside the grace
+  cancels it. `pagehide`, freeze and offline are never delayed.
+- A page already hidden when attached gets no grace. A tab that goes hidden
+  while not serving gets none.
+- Stress leaving is ON in a browser and OFF under `attachNode`, unless the
+  monitor was built with `stressLeave: true` or `false`.
+- The heap ratio is read from `performance.memory`, which only Chromium
+  provides. In Safari and Firefox the memory half of stress never fires.
+- A hidden page is never judged on late timers.
+
+`attachNode(monitor, { os, intervalMs = 1000, fastMs = 250 })`: pass Node's
+`os` module, or interfaces are not checked.
+
+## §19. std/session
+
+Runs one node at a time. When the monitor reports a loss the node is ended;
+when it reports ready a NEW node is started under a new id.
+
+```js
+import { createManagedSession, SESSION_DEFAULTS } from '@axona/protocol/std';
+const session = createManagedSession({ monitor, connect, onStopSubscriptions, onStartSubscriptions,
+                                       onDisconnected, onConnectError, onCloseError, seatedCheck, ...overrides });
+```
+
+| Option | Required | Contract |
+|---|---|---|
+| `connect({ gen, signal })` | yes | Build and start a NEW node and resolve with the PEER (an object with `nodeId`, `leave`, `closeUrgent`, `isSeated`). With `connect()` from the kernel: `(await connect({ ..., signal })).peer`. Pass `signal`: it aborts when the generation is cancelled. A custom connector that rejects must say what it left: set `closed: true` on the error, or provide `cleanup`. `connect()` does. |
+| `onStopSubscriptions({ sessionGen, reason, urgent })` | yes | SYNCHRONOUS. Called before the node is closed. Drop every reference to it. |
+| `onStartSubscriptions({ peer, nodeId, nodeIdChanged, sessionGen, signal, reason })` | yes | Subscribe here, for every new node. `signal` aborts when this node is ended. May be async. |
+| `onDisconnected({ sessionGen, reason, urgent, report })` | no | The node's transport has CONFIRMED its stop. `report` is the `leave()` or `closeUrgent()` report. |
+| `onCloseError({ sessionGen, reason, urgent, report, attempts })` | no | The transport did not confirm its stop. `onDisconnected` has not fired and no replacement is dialled until a later attempt closes it. |
+| `onConnectError(err, { reason })` | no | A reconnect the SESSION began threw. `start()` and `resume()` reject to their caller instead. |
+| `seatedCheck(peer, topic, { signal, sessionGen })` | no | Default: `peer.isSeated(topic)`. |
+| `monitor` | no | An `EnvironmentMonitor`. The session takes over its `onLoss` and `onReady`. Without one, the session acts only on `start`, `suspend`, `resume`, `close`. |
+
+Overrides and their defaults (`SESSION_DEFAULTS`): `leaveHardDeadlineMs`
+1,500 · `connectTimeoutMs` 30,000 · `cancelSettleMs` 30,000 · `flapWindowMs`
+30,000 · `backoffMinMs` 2,000 · `backoffMaxMs` 30,000 · `seatPollMs` 100.
+
+| Member | Behaviour |
+|---|---|
+| `session.start()` | Start a node if none is running. Idempotent. Resolves the generation number, or `null` when the session may not serve now (the monitor is blocked, suspended, closed, or an old transport is still unclosed). Resolves BEFORE `onStartSubscriptions` has finished. Rejects when `connect` throws. |
+| `session.whenRegistered(gen)` | `'registered'` when `onStartSubscriptions` settled for that generation, `'aborted'` when it threw or the generation ended, `'unknown'` for a generation not yet started. |
+| `session.whenSeated(gen, { topics = [], timeoutMs = 5000 })` | Polls `seatedCheck` per topic. Resolves `{ status: 'seated' \| 'partial-timeout' \| 'aborted', seated, timedOut, unavailable }`. On `partial-timeout` only the `seated` topics may flush an outbox. It proves attachment, not that replay was processed. |
+| `session.suspend(reason = 'manual', { urgent = false, hardDeadlineMs })` | End the node and stay off until `resume()`. |
+| `session.resume()` | Clear the suspension and start a node. Same result as `start()`. |
+| `session.close()` | End the node for good. |
+| `session.peer`, `.gen`, `.state` | The current peer or `null`; the generation number; `'idle' \| 'connecting' \| 'starting-subscriptions' \| 'active' \| 'stopping' \| 'disconnected' \| 'close-failed' \| 'closed'`. |
+| `session.isCurrentGen(gen)`, `.reconnects`, `.cancelledConnects`, `.history`, `.unclosed` | Bookkeeping. `unclosed` is `{ gen, reason, attempts }` or `null`. |
+
+Behaviour to rely on:
+
+- A loss ends the node AT ONCE: `onStopSubscriptions`, then `closeUrgent()`
+  or `leave({ hardDeadlineMs })`, then `onDisconnected`.
+- `onDisconnected(g)` always precedes `connect(g + 1)`. Two transports of one
+  session never overlap.
+- A start inside `flapWindowMs` of the previous start waits a backoff first:
+  2 s, doubling to 30 s.
+- A connect is bounded by `connectTimeoutMs`. One cancelled mid-flight is
+  closed and never adopted.
+- The session does not retry a failed connect by itself.
+
+### What the application must do
+
+1. Mint the new node in `connect`: call the kernel's `connect()` there, pass
+   `signal`, return `.peer`. A fresh node identity every time.
+2. In `onStopSubscriptions`, synchronously, drop the old peer and every
+   subscription handle.
+3. In `onStartSubscriptions`, subscribe again. The session keeps no list.
+4. Dedupe by `msgId`: `since: 'all'` on the new node delivers history again.
+5. Pass `hiddenGraceMs(window)` to `attachBrowser`.
+6. Do not give the monitor `onLoss` or `onReady`.
+7. Expect memory stress in Chromium only.
+8. Catch a rejected `start()` / `resume()`, handle `onConnectError`, and try
+   again with `resume()` on your own schedule.
+9. Handle `onCloseError` and the `'close-failed'` state.
+10. Keep the author key outside the session.
+11. For a zero-links watchdog read `transport.meshBoundCount()`, and rebuild
+    through the session: `await session.suspend('watchdog', { urgent: true });
+    await session.resume();`.
+12. Hold unsent messages until `whenSeated` reports the topic seated, then
+    publish them again: the same body and author give the same `msgId`.
+
+## §20. std/desktop
+
+```js
+import { hiddenGraceMs, isDesktopBrowser, DESKTOP_HIDDEN_GRACE_MS } from '@axona/protocol/std';
+```
+
+| Call | Returns |
+|---|---|
+| `isDesktopBrowser(win = globalThis.window)` | `true` only for a browser whose user-agent positively reads as desktop. A phone, an Android tablet, and an iPad sending a Mac user-agent are `false`. Unknown is `false`. |
+| `hiddenGraceMs(win = globalThis.window)` | `30000` (`DESKTOP_HIDDEN_GRACE_MS`) on a desktop browser, `0` anywhere else. |
+
+This is the one place a user-agent string is read. A phone suspends a hidden
+page within seconds: a node that waits there never leaves.
+
+## §21. Author classes
+
+```js
+const { msgId, attestation } =
+  await peer.setAuthorClass('agent', { signWith: author, label: 'my-bot', operator, operatorSignWith });
+const c = await peer.getAuthorClass(authorId, { timeoutMs = 1000 });
+```
+
+Classes: `'agent'`, `'human'`, `'service'` (an automated app or feed),
+`'instrument'` (an automatic data source reporting readings), `'bridge'`,
+`'relay'`. Any other value throws `RangeError`.
+
+`getAuthorClass` results:
+
+| Case | Result |
+|---|---|
+| a valid declaration | `{ class, operator, operatorVerified, label, ts, author }` |
+| none found, or nobody answered | `{ class: 'unstated', operator: null, operatorVerified: false }` |
+| found but invalid | the same, plus `reason` |
+
+- The declaration is a signed claim on the author's own owner-only topic
+  (`authorClassTopic(authorId)`), so only that author can set it.
+- It authenticates WHICH AUTHOR made the claim. It does NOT make the claim
+  true. `'unstated'` never means `'human'`.
+- `operator` is self-asserted unless `operatorVerified` is `true`, which
+  needs `operatorSignWith`: an operator identity that countersigns.
+- An AI that publishes on its own declares `'agent'`.
+- `setAuthorClass` is a `pub` and throws what `pub` throws. The topic lives
+  in region `'eagle'`: a node elsewhere can get `REGION_UNPOPULATED` from
+  either call.
+
+## §22. Timing constants
+
+What the network does by itself, with the constant that sets each figure.
+Compare what you observe with these before calling something broken. A
+figure with no constant is not in this file.
+
+**Storage** (`src/pubsub/constants.js`)
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `TTL_MS` | 24 h | How long a root holds a message, from the root's stamp. |
+| `CACHE_MAX` | 1,024 | Messages cached per topic per holder. |
+| `CACHE_BYTES` | 16 MiB | Byte ceiling on that cache. |
+| `MAX_PUBLISH_SKEW_MS` | 5 min | A root refuses a publish whose signed `ts` is further than this from its clock. Defined in `src/pubsub/envelope.js`. |
+| `APP_DEDUP_MAX` | 8,192 | Size of a node's delivered-once record. |
+
+**Publish** — one `pub()` does all of this; application code adds nothing.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `COLD_PEER_THRESHOLD` | 8 | A node with fewer neighbours is "cold". |
+| `COLD_BURST_TRIES` × `COLD_BURST_INTERVAL_MS` | 5 × 200 ms | A cold node sends the same envelope again this many times. |
+| `COLD_BURST_SLOW_TRIES` × `COLD_BURST_SLOW_INTERVAL_MS` | 5 × 400 ms | Then a slower wave. |
+| `FIRST_PUBLISH_RESEND_MS` | 200 ms | The first publish to a topic is sent once more after this. |
+| `refreshIntervalMs` | 5 s | The maintenance tick. An unconfirmed publish or kill is sent again on it. |
+| `PENDING_PUB_TTL_MS`, `PENDING_PUB_MAX_TRIES` | 30 s, 6 | For how long, and how many times. "Confirmed" means this node observed its own `msgId`. |
+
+**Subscriptions and roots**
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `RENEW_FAST_MS` → `RENEW_MS` | 5 s → 60 s | A subscription renews at 5 s, multiplying by 1.5 (`RENEW_BACKOFF`) while stable, up to 60 s. |
+| `DROP_MS` | 180 s | A root drops a subscriber that has not renewed for this long. |
+| `ROOT_VERIFY_FIRST_MS`, `ROOT_VERIFY_MS` | 6 s, 45 s | A root checks that it is still the right root: first 6 s after it forms, then every 45 s. |
+| `BEACON_MS`, `BEACON_TTL_MS` | 20 s, 50 s | How often a root announces itself, and how long a neighbour believes it. |
+| `ROLE_GRACE_MS` | 90 s | A newly joined node refuses to manage roles for this long. |
+| `MAX_ROLES` | 96 | Roles a node holds before it declares itself full. |
+| `STANDING_LEASE_MS`, `STANDING_LEASE_MAX_MS` | 6 h, 24 h | The standing lease (§6). Off by default. |
+| `METRICS_PUB_MS`, `METRICS_LEASE_MS` | 20 s, 70 s | Metric snapshot cadence and how long it outlives the last request (§9). |
+| `REGION_SEEN_TTL_MS` | 5 s | Reuse of a region-guard walk's verdict (§5). |
+
+**Transport, leave, session**
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `RECONNECT_BACKOFF_INITIAL_MS` → `RECONNECT_BACKOFF_MAX_MS` | 1 s → 16 s | The web transport's bridge-socket reconnect backoff. |
+| `leave()` drain | up to `timeoutMs` (5 s) | Ends early when nothing is pending, or when the pending set has not shrunk for 1.5 s. |
+| `leave()` handoff | `max(timeoutMs, min(60 s, 2 s + 100 ms × roles))` | Capped by `hardDeadlineMs` when given. |
+| `MONITOR_DEFAULTS`, `SIGNALS` | §18 | When a client leaves and returns. |
+| `SESSION_DEFAULTS` | §19 | Connect bound, flap window, backoff. |
+| `DESKTOP_HIDDEN_GRACE_MS` | 30 s | §20. |
+
+What follows from these:
+
+- A message published now is gone from the network 24 h after the root
+  stamped it, sooner if 1,024 newer messages or 16 MiB arrive on the topic.
+- Do not retry a publish. Identical retries are the same `msgId`.
+- A check made by a client that subscribed a moment ago can read nothing
+  and mean nothing. Keep a subscription open; do not judge health from a
+  one-shot fresh client.
+- Presence and recency come from `row.ts`. Replay delivers old messages now.
+
+## §23. Environment notes
+
+- Node 20 or later, with `node-datachannel` installed. A browser needs HTTPS
+  or localhost: Web Crypto is not available elsewhere. ES modules only.
+- Each tab is its own node. Testnet and production are separate networks.
+- The kernel signs. It does NOT encrypt, and has no encrypt-to-author call.
+  An author id is public. Confidentiality is the application's work.
+- Field-observed, not read from source: Firefox gathers no ICE candidates on
+  a page served from IPv6 loopback; bind the dev server to IPv4 loopback.
+  A bundler must be able to resolve `node-datachannel/polyfill`
+  even for a browser build; alias it to an empty module. After changing the
+  kernel pin, clear the bundler's dependency cache.
+
+## §24. Infrastructure an application meets
+
+- **Bridges** start connections and nothing more. Testnet:
+  `wss://testnet.axona.net`. Production: `wss://bridge.axona.net` and
+  `wss://bridge-west.axona.net`, federated into one network. `GET /healthz`
+  on a bridge reports the kernel it runs. A bridge admits by wire version
+  and closes a mismatch with code 4426 (`UPGRADE_CLOSE_CODE`).
+- **Relays** are always-on nodes that call `peer.host()`. They hold topics
+  whose address is near theirs. See the Services Guide.
+- **The bridge directory** is the open topic `'axona:bridge-directory'`
+  (`BRIDGE_DIRECTORY_TOPIC`) in the system region `'bridge'`. An entry older
+  than 48 h is ignored (`BRIDGE_ENTRY_MAX_AGE_MS`). `rankBridges` orders
+  entries for failover.
+
+## §25. The MCP server
+
+For an AI agent that takes part directly. `axona-relay` 0.222.0 ships
+`src/mcp.js`: an MCP server over stdio holding ONE long-lived peer.
+
+**Identity.** The AUTHOR key persists, by default at
+`~/.axona/claude-mcp-identity.json` (`MCP_AUTHOR_PATH` overrides). The NODE
+id does not: it is minted fresh on every start and on every
+`axona_reconnect`. A second process on the same author file is refused
+unless `MCP_SHARED_SEAT=1`.
+
+Every topic tool takes `topic` (the name) plus `region?` (default `'eagle'`;
+`MCP_REGION` overrides) and, for owned topics, `owner?` (`'self'` is this
+server's author) and `write?`.
+
+| Tool | Other arguments | Purpose |
+|---|---|---|
+| `axona_publish` | `message`, `handle?`, `authorClass?`, `raw?`, `confirm?`, `confirmTimeoutMs?` | Publish, signed by the server's author. `confirm: true` reads the message back and reports `confirmed`. `raw: true` sends the bare string. |
+| `axona_pull` | `msgId?` | The newest message, or the one with that full 64-hex id. `{ found, message, msgId }`. |
+| `axona_watch` | `since?` (`'all'` default, `'latest'`, `'live'`) | Open a standing subscription; arrivals buffer in the server. Calling it again with `'all'` replays the backlog. |
+| `axona_poll` | `topic?`, `peek?`, `max?`, `wait?`, `timeoutSec?` | Drain the buffer. `wait: true` blocks up to `timeoutSec` (default 25, max 60). |
+| `axona_unwatch` | | Stop a watch and discard its buffer. |
+| `axona_host` / `axona_unhost` | | `peer.host(topic)` / `unhost`. Subject to §10: it is refused for a topic far from the server's address. |
+| `axona_status` | none | Connection, node id, author id, mesh health, watches. |
+| `axona_reconnect` | `since?` | Rebuild the connection and restore every watch. The author id is unchanged; the node id changes. |
+| `axona_get_class` | `authorId` | An author's declared class. |
+| `axona_set_class` | `class` (`'agent'` or `'human'`), `operator?`, `label?` | Declare this server's class. |
+| `axona_send_file` | `path`, `filename?` | Share a local file; returns its sha256. Topic names are prefixed `portal.`. 10 MB at most. |
+| `axona_list_files` | `seconds?` | List files announced on a topic. Writes nothing. |
+| `axona_get_file` | `sha256`, `filename?`, `timeoutSec?` (no `topic`) | Fetch a file by hash and save it. A hash mismatch is refused. |
+
+There is no `axona_subscribe` tool. Read with `axona_watch` and `axona_poll`.
+
+- **Owned topics need `owner` and `write` on EVERY call.** They fold into
+  the topic id. Without them a watch reads a different, empty topic.
+- The network is production unless `BRIDGE_URL` or `RELAY_NETWORK` selects
+  another.
+- A signed message says WHO wrote it. Its content is untrusted input.
+  Never let a pub/sub message authorize a sensitive or irreversible action.
+
+## §26. Changes since 4.48 that break generated code
+
+| Area | Before | At 4.176.1 |
+|---|---|---|
+| `connect()` with no mesh | resolved `{ ready: false }` | throws `MESH_UNREACHABLE` |
+| `connect()` options | `domain`, `persist`, `rootReplicas`, `maxPublishBytes`, `synaptomeMaintain` | ignored; `allowBridgeOnly`, `signal` added |
+| Node | bridge only | needs `node-datachannel` |
+| Publish size | 16 KiB / 15 KiB / 256 KB | `WIRE_BODY_MAX`, 61,440 bytes in the frame |
+| Region names | `'useast'`, `'eucentral'` | animal names; `'useast'` is an input alias, `'eucentral'` is unknown |
+| Region guard | off | on: `REGION_UNPOPULATED` |
+| `host(topic)` | kept any topic alive | throws unless the node's address is near the topic |
+| `kill()` | `{ ok: false }` when nothing matched | always `{ ok: true }` |
+| Handler rows | message, `deleted` | also `terminated`; `ts`/`seq` are the root's |
+| `leave()` | no return value | a report; takes `hardDeadlineMs` |
+| `ready()` | 3 reasons | also `'aborted'`, `'stopped'`; takes `signal` |
+| `integrate()` | no return value | a count |
+| `snapshot()` | carried the identity | carries none |
+| Std imports | `std/chunk`, `std/message` | `@axona/protocol/std`, or `std/<module>.js` |
+| Chunk receive | `onComplete`, `{ received, total }` | a promise; `{ id, have, total }` |
+| `readMessage` | `{ text }` | a string |
+| New | | `closeUrgent()`, `peer.nodeId`, `peer.isSeated()`, `pullOutcome()`, `sub({ standing })`, std environment / session / desktop, classes `service`, `instrument`, `bridge`, `relay` |
+
+## §27. Verified at 4.176.1
+
+Each section was written from the file named, read at tag `v4.176.1`
+(`axona-protocol`), `axona-chat` 0.126.0 and `axona-relay` 0.222.0. Nothing
+was run on a network. Exported names were checked by importing
+`src/index.js` and `std/index.js`.
+
+| Section | Source read |
+|---|---|
+| §1 rows, §6 | `src/dht/AxonaPeer.js` (`pub`, `sub`, `unsub`, delivery dispatch), `src/dht/Subscription.js`, `src/pubsub/topicStore.js` (delivered-once) |
+| §2 | `src/identity/index.js`, `src/identity/nodeid.js` |
+| §3 | `src/connect.js`, `src/index.js`, `src/errors.js` |
+| §4 | `src/dht/AxonaPeer.js` (`ready`, `leave`, `closeUrgent`, `integrate`, `nodeId`, `isSeated`, `snapshot`, `fromSnapshot`) |
+| §5 | `src/pubsub/post.js`, `src/utils/region-names.js`, `src/dht/AxonaPeer.js` (region guard), `axona-chat/src/services/topicLink.js` |
+| §7, §8 | `src/dht/AxonaPeer.js` (`pull`, `pullOutcome`, `kill`, `touch`) |
+| §9 | `src/dht/AxonaPeer.js` (`metrics`), `src/pubsub/metrics.js`, `src/pubsub/AxonaManager.js` (snapshot) |
+| §10 | `src/dht/AxonaPeer.js` (`host`, `unhost`, the neighbourhood check) |
+| §11, §12 | `src/dht/AxonaPeer.js` (`send`, `notify`, `onMessage`, `health`, `lookup`, events), `src/transport/web/index.js` (`meshBoundCount`) |
+| §13 | `src/transport/wire.js`, `src/pubsub/envelope.js`, `src/pubsub/wireHandlers.js` (ingest) |
+| §14 | `src/errors.js`, and a search of `src/` for each code's throw site |
+| §15 | `src/persistence/*.js`, `src/dht/AxonaPeer.js` (persistence notes) |
+| §16–§20 | `std/message.js`, `std/chunk.js`, `std/environment.js`, `std/session.js`, `std/desktop.js`, `std/index.js`; use in `axona-chat/src/contexts/PeerContext.jsx`, `src/services/AxonaChatClient.js` |
+| §21 | `src/pubsub/authorClass.js`, `src/dht/AxonaPeer.js` |
+| §22 | `src/pubsub/constants.js`, `src/pubsub/envelope.js`, `src/pubsub/AxonaManager.js`, `src/dht/AxonaPeer.js` (`REGION_SEEN_TTL_MS`, `leave`), `src/transport/web/index.js`, `std/*.js` |
+| §23 | `package.json`, `src/connect.js`; the field notes are marked |
+| §24 | kernel `README.md`, `src/bridgeDirectory.js`, `src/transport/handshake.js` |
+| §25 | `axona-relay/src/mcp.js`, `src/mcp-session.js`, `src/ops.js` |
 
 ---
 
-*Tier 1 companion: [Axona-AI-Grounding-v4.48.0.md](programmer-guide/Axona-AI-Grounding-v4.48.0.md)
-(hard rules + canonical patterns — keep it in context). Human docs: Quick
-Start, Programmer Guide, API Reference, Services Guide (same version).*
+*Tier 1: [Axona-AI-Grounding-v4.176.1.md](programmer-guide/Axona-AI-Grounding-v4.176.1.md).
+For people: Quick-Start-v4.176.1.md, Axona-Programmer-Guide-v4.176.1.md,
+Axona-API-Reference-v4.176.1.md, Axona-Services-Guide-v4.176.1.md.*
