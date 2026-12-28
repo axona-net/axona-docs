@@ -503,6 +503,26 @@ is not "done", and "the tool said ✓" is not "verified".
   test the sync's exit status before the commit. The 4.170.0 commit was pushed after
   the FAILED run because nothing stood between the steps.
 
+- An edit that joins or splits lines ABOVE a registration site moves every site below it, and two generated
+  artifacts key on line numbers: `test/REF-1.1-E0-manifest.json` and the coverage manifest built FROM it. On
+  2026-12-28 an import edit in `wireHandlers.js` joined two lines; the manifest fence failed, the manifest was
+  regenerated, and the coverage fence then failed because its artifact is generated from the manifest. The repair
+  that held was to put the lines back, not to regenerate. When a merge conflicts in those two files, regenerate
+  BOTH (`node test/fence_e0_manifest.mjs --write`, then `node test/gen_e2_coverage_manifest.mjs --write`) and read
+  every shifted site, not the first.
+- `check_kernel_pin.mjs` lives in `axona-bridge/test/`, not `scripts/`. A wrong path prints a Node stack and an
+  empty line that reads like a pass at a glance (2026-12-28). Read the line `declared = locked = installed`.
+- `relayctl status` can print an OLD kernel for a service that runs the new one. After the 4.176.0 roll
+  (2026-12-28) the host transcript ended `RESULT=OK` and the summary read `kernels=[19x4.176.0 1x4.175.0]`; that
+  service's own log showed its newest banner on 4.176.0 and the fleet collector read 4.176.0 from it. The column
+  read an older banner in a log holding two. Before calling the row a FAIL or a pass, read the service's log for
+  its NEWEST `axona-relay v… (kernel v…)` line. The status reader is not yet fixed.
+- "No readable relay roots this topic" is not "the root is on the host I cannot read". Since 4.176.0 a backup's
+  role row carries `backupOf`: read it. On 2026-12-28 it named a council SEAT as the node replicating #council,
+  after the unreadable host had been blamed for hours.
+- A host that refuses the operator's login cannot be rolled, and its relays stay on the old kernel while `check`
+  prints COMPLETE: `check` does not read the fleet. Say PARTIAL and name the host.
+
 ## What this procedure does not cover
 
 Growing or shrinking a fleet. Anything that changes a bridge's region, a DNS record or a
