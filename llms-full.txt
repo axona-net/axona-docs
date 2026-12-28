@@ -223,7 +223,8 @@ The session ends nodes and starts new ones. Everything else is yours:
    `performance.memory`. Safari and Firefox leave on late timers alone.
 8. **Handle a failed start.** `session.start()` and `session.resume()` reject
    when `connect()` throws. A reconnect the session began reports to
-   `onConnectError`. The session does not retry; call `session.resume()`.
+   `onConnectError`. The session does not retry; call `session.start()`.
+   (`session.resume()` is for undoing a `session.suspend()`.)
 9. **Handle `onCloseError`.** The old transport did not stop. No replacement
    is dialled until a later `start()`, `resume()` or ready closes it.
 10. **Keep one author key outside the session.** Authorship is per call.
@@ -297,7 +298,7 @@ const sub = await peer.sub(topic, (row) => {
 
 await sub.stop();                      // this handle
 await peer.unsub(topic);               // every local handle → { ok: true, removed }
-await peer.kill(topic, msgId, { signWith: author });   // → { ok: true } ALWAYS
+await peer.kill(topic, msgId, { signWith: author });   // resolves { ok: true } once dispatched; bad arguments THROW
 ```
 
 `since`: omitted = live only · `'latest'` = newest cached, then live ·
@@ -477,7 +478,7 @@ Switch on `err.code`. The full table is Reference §14.
 | `process.exit()` right after `pub` | `await disconnect()` first. |
 | A decryption key derived from an author id | Author ids are public. The kernel signs; it does not encrypt. |
 | A made-up topic id when derivation throws | Surface the error. |
-| `peer.unpub(...)`, `peer.touch(...)` to extend a hold | `unpub` is gone. `touch` does nothing. Republish to keep a message. |
+| `peer.unpub(...)`, `peer.touch(...)` to extend a hold | `unpub` is gone. `touch` does nothing. Publishing the same body again does nothing either: it has the same `msgId`, and the root answers `dup` without extending the 24 h hold. To keep content longer, store it in your app, or publish a NEW message (a body that differs). |
 
 ## Verify with two clients
 
@@ -1403,7 +1404,8 @@ Behaviour to rely on:
 6. Do not give the monitor `onLoss` or `onReady`.
 7. Expect memory stress in Chromium only.
 8. Catch a rejected `start()` / `resume()`, handle `onConnectError`, and try
-   again with `resume()` on your own schedule.
+   again with `start()` on your own schedule. `resume()` is for undoing a
+   `suspend()`.
 9. Handle `onCloseError` and the `'close-failed'` state.
 10. Keep the author key outside the session.
 11. For a zero-links watchdog read `transport.meshBoundCount()`, and rebuild

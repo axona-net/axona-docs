@@ -468,7 +468,9 @@ The session ends nodes and starts new ones. Everything else is yours:
   \textbf{Handle a failed start.} \texttt{session.start()} and
   \texttt{session.resume()} reject when \texttt{connect()} throws. A
   reconnect the session began reports to \texttt{onConnectError}. The
-  session does not retry; call \texttt{session.resume()}.
+  session does not retry; call \texttt{session.start()}.
+  (\texttt{session.resume()} is for undoing a
+  \texttt{session.suspend()}.)
 \item
   \textbf{Handle \texttt{onCloseError}.} The old transport did not stop.
   No replacement is dialled until a later \texttt{start()},
@@ -586,7 +588,7 @@ retract}\label{publish-subscribe-retract}
 
 \ControlFlowTok{await}\NormalTok{ sub}\OperatorTok{.}\FunctionTok{stop}\NormalTok{()}\OperatorTok{;}                      \CommentTok{// this handle}
 \ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{unsub}\NormalTok{(topic)}\OperatorTok{;}               \CommentTok{// every local handle → \{ ok: true, removed \}}
-\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{kill}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ msgId}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}   \CommentTok{// → \{ ok: true \} ALWAYS}
+\ControlFlowTok{await}\NormalTok{ peer}\OperatorTok{.}\FunctionTok{kill}\NormalTok{(topic}\OperatorTok{,}\NormalTok{ msgId}\OperatorTok{,}\NormalTok{ \{ }\DataTypeTok{signWith}\OperatorTok{:}\NormalTok{ author \})}\OperatorTok{;}   \CommentTok{// resolves \{ ok: true \} once dispatched; bad arguments THROW}
 \end{Highlighting}
 \end{Shaded}
 
@@ -914,8 +916,11 @@ A decryption key derived from an author id & Author ids are public. The
 kernel signs; it does not encrypt. \\
 A made-up topic id when derivation throws & Surface the error. \\
 \texttt{peer.unpub(...)}, \texttt{peer.touch(...)} to extend a hold &
-\texttt{unpub} is gone. \texttt{touch} does nothing. Republish to keep a
-message. \\
+\texttt{unpub} is gone. \texttt{touch} does nothing. Publishing the same
+body again does nothing either: it has the same \texttt{msgId}, and the
+root answers \texttt{dup} without extending the 24 h hold. To keep
+content longer, store it in your app, or publish a NEW message (a body
+that differs). \\
 \end{longtable}
 }
 

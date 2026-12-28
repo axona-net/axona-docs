@@ -1070,18 +1070,19 @@ subscriber stops renewing. Owned topics' metrics are as public as open ones.
 All values are advisory. The metric topic is open, so anyone may publish to it,
 and snapshots are published unsigned by the kernel.
 
-**A cold topic answers late.** The kernel's own note above `metrics()` says
-that on a COLD topic, one nobody has watched recently, the first snapshot
-arrives about 2 to 20 s after demand turns on. That is longer than the default
-1,500 ms window, so the first call on a cold topic returns `stale: true` unless
-an earlier watcher's snapshot is still cached. Call again, pass a wider
-`timeoutMs` (25,000 ms spans one 20 s cadence), or subscribe to the metric
-topic yourself.
+**When the first snapshot comes.** A root that the demand reaches publishes one
+snapshot at once, unless it published inside the last 20 s (`METRICS_PUB_MS`);
+then the next one waits out that cycle. A subscriber to the metric topic with
+`since: 'latest'` gets the cached snapshot in the meantime. If no snapshot
+lands inside the 1,500 ms default window, `metrics()` returns `stale: true`.
+Call again, pass a wider `timeoutMs` (25,000 ms spans one cycle), or subscribe
+to the metric topic yourself.
 
-A root that the lease reaches publishes one snapshot at once, unless it
-published inside the last 20 s. That reply was measured at about 0.3 s on
-testnet at v4.16.1. It is the best case, not what a cold topic gives. Neither
-figure was re-measured at 4.176.1.
+Two notes in the source disagree about a cold topic. The comment above
+`metrics()` says the first snapshot arrives about 2 to 20 s after demand; the
+handler that receives the demand publishes immediately and its comment dates
+that to v4.16.1, when the reply was measured at about 0.3 s on testnet. The
+code follows the handler. Neither figure was re-measured at 4.176.1.
 
 ```js
 const m = await peer.metrics({ region: 'eagle', name: 'lobby' });

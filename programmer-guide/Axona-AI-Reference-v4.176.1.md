@@ -866,7 +866,8 @@ Behaviour to rely on:
 6. Do not give the monitor `onLoss` or `onReady`.
 7. Expect memory stress in Chromium only.
 8. Catch a rejected `start()` / `resume()`, handle `onConnectError`, and try
-   again with `resume()` on your own schedule.
+   again with `start()` on your own schedule. `resume()` is for undoing a
+   `suspend()`.
 9. Handle `onCloseError` and the `'close-failed'` state.
 10. Keep the author key outside the session.
 11. For a zero-links watchdog read `transport.meshBoundCount()`, and rebuild

@@ -42,7 +42,29 @@ each document they applied to. Each fold was read back in the document.
 | E-3 `PERSIST_UNSUPPORTED_NAMESPACE` missing | Programmer Guide (errors chapter); API Reference (error table, with the not-retryable note) | none |
 | E-4 "unchanged API" claims | Programmer Guide (appendix), Quick Start. The API Reference, Services Guide, AI Grounding and AI Reference were searched for "unchanged" and "since 4.27": no such claim remains | none |
 
-No new errata have been raised against the v4.176.1 set.
+## Corrected in place on 2026-12-28, after first publication
+
+The v4.176.1 set was published at axona-docs `0a7ccac` and corrected the same day
+after Orion's review (council 485aaacf). A copy taken before the correction is
+wrong in these places:
+
+- **AI Grounding, the DO NOT table.** It said to republish a message to keep it.
+  Publishing the same body again has the same `msgId`; the root answers `dup`
+  and does not extend the 24 hour hold. Store the content in your app, or
+  publish a new message.
+- **AI Grounding and AI Reference, retrying a failed return.** They said to call
+  `session.resume()`. Call `session.start()`. `resume()` undoes a `suspend()`.
+- **AI Grounding, `kill`.** "`{ ok: true }` ALWAYS" read as "never throws". It
+  resolves `{ ok: true }` once dispatched; bad arguments throw.
+- **Programmer Guide, the session handle table.** `session.whenRegistered(gen)`
+  was missing. `start()` resolves before `onStartSubscriptions` settles; await
+  `whenRegistered` before you publish.
+- **Programmer Guide and API Reference, the first metrics snapshot.** They gave
+  "2 to 20 seconds on a cold topic" from a source comment. The handler publishes
+  at once when the demand reaches a root that has not published in the last 20
+  seconds. Neither timing was measured at 4.176.1.
+
+No other errata are open against the v4.176.1 set.
 
 ---
 

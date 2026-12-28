@@ -606,6 +606,7 @@ The rest of the handle:
 | `session.close()` | end for good: an orderly leave, then nothing more |
 | `session.state` | `'idle'`, `'connecting'`, `'starting-subscriptions'`, `'active'`, `'stopping'`, `'disconnected'`, `'close-failed'`, `'closed'` |
 | `session.gen`, `session.peer` | the current generation number and its peer (`null` while off) |
+| `session.whenRegistered(gen)` | resolves once your `onStartSubscriptions` has settled for that generation. `start()` resolves BEFORE that, so await this before you publish. It resolves `'aborted'` for a generation that ended first |
 | `session.whenSeated(gen, { topics, timeoutMs })` | resolves `{ status: 'seated' \| 'partial-timeout' \| 'aborted', seated, timedOut }` when `peer.isSeated(topic)` is true for the topics, or 5 seconds pass |
 
 `'seated'` proves the node holds a subscription seat on the topic. It does NOT
@@ -785,12 +786,13 @@ Metrics are published on demand. Your subscription to the metric topic is what
 switches them on, and while anyone is subscribed the topic's root publishes a
 snapshot every 20 seconds.
 
-**The one-shot is slow on a quiet topic.** `peer.metrics(topic)` listens for
-1.5 seconds by default. On a topic nobody has been watching, the first snapshot
-arrives 2 to 20 seconds after the demand, so the first call returns
-`stale: true` with every count at zero, unless an earlier watcher's snapshot is
-still cached. Pass `timeoutMs: 25_000` to span one full cycle, or subscribe as
-above and keep the subscription open.
+**The one-shot can miss.** `peer.metrics(topic)` listens for 1.5 seconds by
+default. The root publishes a snapshot when the demand reaches it, unless it
+published one in the last 20 seconds; then the next one waits for that 20
+second cycle. If no snapshot lands inside your window the call returns
+`stale: true` with every count at zero. Pass `timeoutMs: 25_000` to span one
+full cycle, or subscribe as above and keep the subscription open. How long the
+demand takes to reach the root was not measured at 4.176.1.
 
 - **`stale: true` means *unknown*.** It does NOT mean zero.
 - **Counts are advisory.** The metric topic is open and anyone can publish to
