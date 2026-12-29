@@ -7,6 +7,36 @@ build is always visible in each app's version row and at the bridge's
 
 ---
 
+## kernel 4.177.0 → 4.177.1, relay 0.224.0, bridge 2.214.0 — a staged winner takes the root before it closes a merge (2026-12-29)
+
+**Released on David's word ("Yes, ship the 4.177.0 defect as its own fix"; "Run the full 4.177.1 promotion once the suite passes"). Tag v4.177.1 at 71c46ce (the change is 9a26432); relay 0.224.0 at 601e5cb; bridge 2.214.0 at 1246756; axona-chat 0.129.0 at 5bef865; axona-share 0.81.0 at 222d7a5; axona-portal 0.58.0 at ced1ee6; dht-sim 0.164.0 at dce187d. Orion and Aster both asked for this order of steps while reviewing another branch (council b29d1519, 4f0c0e47). Neither reviewed this commit before release.**
+
+When two roots of one topic merge, who tells the loser it may let go? The winner does, with `MERGE_CLOSED`. That message means: your export is safe here. On 4.177.0 one kind of winner sent it too early.
+
+The kind: a node closer to the topic than the root, holding no root role of its own. It STAGES the round. It takes the loser's messages first and becomes root only when the round completes. 4.177.0 routed `MERGE_CLOSED` and promoted the stager on the next line. If the promotion was refused, the kernel logged it and went on. The loser had already been told to let go. It unpinned its export, and neither node was root.
+
+What changed, in `src/pubsub/mergeMachine.js` only:
+
+- **Promotion comes first.** `_mergeCompleteOnSub` promotes a staged winner, and only then routes `MERGE_CLOSED`.
+- **The close carries the epoch the round was agreed at.** Promotion raises the winner's epoch; the loser checks the close against the epoch it handed over to. The value is captured before promotion. It is the same value 4.177.0 sent.
+- **A refused promotion sends no close.** The round's record, its pins and the staging record stay. The loser's completion stays open and its export stays held.
+
+A winner that is already root is not affected: it has no promotion to do.
+
+Tested. `test/fence_merge_stage_promote_before_close.mjs`, 7 checks on two real managers, 3 of them red on 4.177.0: the promotion was logged after the completion; a refused promotion still sent the close; the loser closed and unpinned. `fence_cbr_3b_roleless_winner` now requires promotion before completion. Kernel `npm test` 374 of 374 on the released tree (06:02Z to 06:08Z). Relay tests exit 0; bridge tests 11 of 11, its pin check `declared = locked = installed = 4.177.1`; axona-chat 244 of 244; axona-portal 6 of 6 fences.
+
+Not measured: how often a promotion is refused on production. No log line of a refused flip was looked for. The fix is from reading the code and from the fence, not from an incident.
+
+Not fixed here: what restores a serving root when the promotion keeps being refused. The loser has stepped down and still holds its export. The path that brings it back at lease end is fenced for a lost close (`fence_merge_lease_end_completion_lost`); it was not run for this case.
+
+Mixed versions. The close message is unchanged in shape and in the epoch it carries, so a 4.177.0 loser accepts a 4.177.1 winner's close and the reverse. That is read from the code. No mixed-version run was made.
+
+Where it runs, each read back on 2026-12-29. Testnet bridges B1 and B2 serve 2.214.0 / 4.177.1 from 06:14Z. Both production bridges answer ok on 2.214.0 / 4.177.1 at 06:15Z through their public names; the token-gated fields of `/healthz` were not read. Relays, 48 of 48 on 4.177.1 and relay 0.224.0 by the fleet collector at 06:23Z, one connected component, no topic with two roots among them: axona-linux 5, axona-win 20 alone (`RESULT=OK` in the host's transcript, `kernels=[20x4.177.1]`), four droplets 9, air 6, m1 8. axona.chat serves `index-CaVjR4An.js`, the local build's file name; the share page serves five `?v=4.177.1` tags and `APP_VERSION` 0.81.0.
+
+Not done: the three council seats run 4.177.0 until their apps reload. The cold-reader scripts the procedure names before and after a roll were not run, by David's standing choice; the fleet collector read the relays.
+
+---
+
 ## kernel 4.176.1 → 4.177.0, relay 0.223.0, bridge 2.213.0 — a subscriber checks a signature without a pull; a root claim announces one topic by default (2026-12-28)
 
 **Released on David's word ("Yes, release 4.177.0 once the suite passes"). Tag v4.177.0 at 93fd752; relay 0.223.0 at 1003fbd; bridge 2.213.0 at 80a2bf7; axona-chat 0.128.0 at 59be155; axona-share 0.80.0 at 7de4a04; axona-portal 0.57.0 at 462463a; dht-sim 0.163.0 at ecf9ba5. The signature change was reviewed and cleared by Orion and Aster. The default change was not put to the council; David decided it.**
