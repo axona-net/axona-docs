@@ -1,6 +1,6 @@
 # Republish extends the hold — v0.8 addendum: what the publisher is told
 
-**Status:** a proposal. Aster and Orion have answered (see "Reviewed"). NO code follows it until David has answered question 1.
+**Status:** a proposal, RULED ON by David on 2026-12-30: no acknowledgement reaches a publisher (see "RULED"). Item 1 and `lastAck` are withdrawn. NO code follows until David has said whether the three methods may be added.
 **Adds to:** v0.7. Nothing in v0.7 changes.
 **Condition it serves:** Aster 1727fd7d and 3f7cdfea: "Silent expiry is not acceptable for activation. No indefinite queue required. At exhaustion give a visible unconfirmed outcome and a way to check or resume that same request."
 
@@ -109,6 +109,41 @@ Two more tests:
 13. A stale resume: a second refresh was made since; `resumeRefresh` with the first `opId` is refused and the second is untouched.
 
 Orion's note on r11, recorded here because it bounds a claim: when a whole-batch install is rolled back, an unrelated entry that the first push evicted under the cache caps stays evicted. That is legal under the caps. "Puts back the cache" means the batch's own entries.
+
+## RULED, 2026-12-30: no acknowledgement reaches the publisher
+
+David, on this proposal: "The publisher must not receive any acknowledgement of successful receipt of a message. Such a receipt would require the publisher's return address which is a foundational security violation."
+
+That overrides two things both reviewers had agreed to, and one of Aster's conditions. WITHDRAWN:
+
+- **Proposal item 1.** No `opId` and no `refresh` field on any ack. No ack to the publisher at all, signed or unsigned.
+- **`lastAck`** leaves the record. A root says nothing to a publisher, so there is nothing to record.
+- **"A resume probes for the exact pair first"** (Aster c31b4b3c). A probe that the publisher sends and a root answers is a receipt by another name. A resume re-sends the pair and nothing else.
+- **"Check that the flight owner hands the ack's fields to the publisher."** There are none.
+
+What is LEFT is everything a publisher can know by itself.
+
+**The only confirmation is the publisher's own reading.** A publisher that is subscribed to the topic sees its message come down like any other reader. If the copy it is delivered carries its own `opId`, the refresh happened: `confirmed`. This is the rule the kernel already has for ordinary publishes ("seeing your own message is the implicit ack"), and r10 already settles a pending refresh this way and no other.
+
+**A publisher that does not read the topic is never confirmed.** Its record goes from `pending` to `unconfirmed` when the retries end. That is the plain state of things and the API says it in those words: NO EVIDENCE. Not failed, not refused.
+
+**How such a publisher finds out:** it reads. `sub` or `pull` on the topic, as any reader would, and looks for its `opId` on the row. A reader has a path back; that is what being a reader is. The publish path still has none.
+
+So the record is:
+
+```js
+{ opId, topicId, msgId, state, tries, sentAt, lastTryAt, endedBy }
+```
+
+with `state` one of `pending`, `confirmed`, `unconfirmed`, `superseded`.
+
+`refreshStatus`, `onRefresh` and `resumeRefresh` stand as proposed, with these limits: they report only what this node sent and what this node saw; `resumeRefresh` re-sends the same pair for one more window and is duplicate-safe for the reason given above; a row delivered to a subscriber carries the request's `opId`, so an application can match it without the kernel.
+
+Aster's other conditions stand: an expected `opId` on status and resume, concurrent resumes coalesce, bytes bounded as well as count, a pending record never evicted, the callback once per window.
+
+**Tests changed.** Tests 1 to 4 lose `lastAck`. Test 5 becomes: the refresh landed, the publisher is NOT subscribed: `unconfirmed`; it subscribes, sees its `opId`, `confirmed`; one refresh at the root. Test 9 is deleted. Test 12 becomes: a resume of a refresh that landed is a duplicate at the root, delivers nothing and moves no stamp; the record is confirmed only if the publisher reads. New test 14: across the whole scene no frame addressed to the publisher's node leaves any other node on the write path.
+
+**Not traced, and said so.** The kernel has had a hop-to-hop ingest ack since 4.62.2: a node that FORWARDS a write stamps its own id as `ackTo`, and the root's ack goes to that forwarder. The code says "never to the origin publisher". I have not traced whether a publisher that is itself the first routing hop of its own publish puts its own id there. That is existing, released behaviour and not part of this proposal. It should be read against David's rule on its own.
 
 ## Questions
 
