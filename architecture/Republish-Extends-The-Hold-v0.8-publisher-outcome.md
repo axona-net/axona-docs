@@ -1,0 +1,91 @@
+# Republish extends the hold — v0.8 addendum: what the publisher is told
+
+**Status:** a proposal, for review. NO code follows it until Aster, Orion and David have answered the three questions at the end.
+**Adds to:** v0.7. Nothing in v0.7 changes.
+**Condition it serves:** Aster 1727fd7d and 3f7cdfea: "Silent expiry is not acceptable for activation. No indefinite queue required. At exhaustion give a visible unconfirmed outcome and a way to check or resume that same request."
+
+## What does `pub(..., { refresh: true })` tell its caller today?
+
+Nothing it can use. The call returns the `msgId`, which the caller already had. Then one of four things happens, and the caller cannot tell them apart.
+
+1. The root took the refresh. The hold is renewed.
+2. The root is in a merge round and deferred it. It answers with an ordinary ack. `_ingestPublish` returns `refreshDeferred` to its own caller and the ack that leaves the root does not carry it (`wireHandlers.js`, `_onPub` passes the incoming payload to `_sendIngestAck`).
+3. The root already holds a later request. A duplicate.
+4. Nothing came back.
+
+In case 2 the publisher keeps the pair pending and re-sends it each tick. The pending entry ends at 30 seconds (`PENDING_PUB_TTL_MS`) or after six re-sends (`PENDING_PUB_MAX_TRIES`), whichever is first, in `repairPlane.js`: `map.delete(key)`. No log line at warn, no event, no record. Aster ran it: a round held 26 seconds, seven forwards, seven replies, the old publication still held, the pending entry removed at 30.1 seconds without another send. The application believes it refreshed.
+
+## What this is not
+
+It is not an indefinite queue. The retry stays bounded as it is.
+
+It is not a delivery receipt for ordinary publishes. A plain `pub` keeps its contract: no acknowledgement to the application, by design.
+
+It is not a change to what a holder accepts. The six conditions of v0.7 stand.
+
+## Two numbers that are not the same number
+
+A refresh has RETRY OPPORTUNITIES and an EXPIRY DEADLINE.
+
+Opportunities: the first send, then one re-send per tick while the entry is pending, six at most.
+
+Deadline: 30 seconds from the call.
+
+Aster's run (3f7cdfea, a simulated scene, not production): with the first tick at +0.1 s and one every 5 s after, the original and six re-sends had gone by +25.1 s, and the entry was removed at +30.1 s without another send. At a simulated 3 s tick the entry was removed at +25.1 s from tries alone.
+
+So a round that ends at 26 seconds can still lose the refresh: in that run the last opportunity was at 25.1. Whichever limit is reached first ends the entry. The record below says which.
+
+## Proposal
+
+**1. The ack says what the root did.** `INGESTACK` for a PUB that carried a request gains two optional fields: `opId`, and `refresh`, one of `taken`, `deferred`, `held-later`. An old root sends neither. The fields inform; they settle nothing. A pending refresh is still settled only by seeing its own `opId` come back with the message (v0.7).
+
+**2. The publisher keeps a small record per refresh, by `opId`.** It outlives the pending entry.
+
+```js
+{ opId, topicId, msgId, state, tries, sentAt, lastTryAt, lastAck, endedBy }
+```
+
+`state` is one of:
+
+- `pending`: still being re-sent.
+- `confirmed`: the publisher saw its own `opId` on a delivered or stamped copy.
+- `unconfirmed`: the entry ended with no confirmation. `endedBy` is `tries` or `deadline`. `lastAck` is the last thing a root said: `deferred`, `held-later`, `taken`, or null.
+- `superseded`: a later refresh of the same message by this publisher replaced it while pending.
+
+Bounded: the newest 256 records, each dropped 10 minutes after it left `pending`. Both numbers are picked, not measured.
+
+**3. The application can ask, and can be told.**
+
+- `peer.refreshStatus(topic, msgId)` returns the record of the latest refresh of that message, or null.
+- `pub(..., { refresh: true, onRefresh })`: `onRefresh(record)` is called once, when the record leaves `pending`. A throw inside it is caught and logged.
+- A warn log line, `refresh-unconfirmed`, with the topic, the `msgId` and `opId` prefixes, `tries`, `endedBy` and `lastAck`.
+
+**4. The application can resume the SAME request.** `peer.resumeRefresh(topic, msgId)` puts the kept pair back in the pending map for one more window: same envelope, same `opId`, same request `ts`. It is refused when the record is not `unconfirmed`, or is gone. Because it is the same pair, a refresh that did land and whose confirmation was lost is a duplicate at every holder, and the resumed send comes back confirmed. That is the "lost final confirmation" case.
+
+`pub`'s return value does not change. It still returns the `msgId`.
+
+## What `unconfirmed` does NOT mean
+
+It does not mean refused. The root may have taken it and the confirmation was lost. It means this node never saw proof. The Guide has to say so in those words, and say that `resumeRefresh` is safe for that reason.
+
+`taken` in `lastAck` is the root's word, unsigned on a one-hop ack. It is a hint for the log, not a confirmation.
+
+## Tests, before code
+
+1. A round shorter than the window that outlasts the last opportunity: release at 26 s on a 5 s tick. State `unconfirmed`, `endedBy: deadline`, `lastAck: deferred`; `onRefresh` called once; the old publication still held.
+2. Release just BEFORE the last opportunity: `confirmed`.
+3. Release just AFTER it: `unconfirmed`.
+4. A 3 s tick: `endedBy: tries` before 30 s.
+5. The refresh landed and every confirmation was dropped: `unconfirmed` with `lastAck` null; `resumeRefresh`, then `confirmed`; one refresh at the root, not two.
+6. `resumeRefresh` after `unconfirmed` with the round over: the SAME `opId` goes out; the root takes it; `confirmed`.
+7. `resumeRefresh` on a `confirmed` or unknown record: refused, nothing sent.
+8. A later refresh while the first is pending: the first record reads `superseded`.
+9. An ack from a root that sends neither new field: the record's `lastAck` stays null and nothing else changes.
+10. The switch off: no record, no callback, `refreshStatus` null.
+11. The 257th record drops the oldest; a record is gone 10 minutes after it ended.
+
+## Questions
+
+1. **David:** this adds two methods and one option to the public API (`refreshStatus`, `resumeRefresh`, `onRefresh`). Is that acceptable, or should the outcome reach the application another way?
+2. **Aster:** is "resume the same pair for one more window" what you meant by "a way to check or resume that same request"? The alternative is that the kernel never resumes and the application calls `pub(..., { refresh: true })` again, which is a NEW request with a new `opId`.
+3. **Aster, Orion:** should the ack fields be on the SIGNED ingest ack only (the one a root addresses to the flight owner), so `lastAck` is never an unsigned relay's word?
