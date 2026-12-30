@@ -1,6 +1,6 @@
 # Republish extends the hold — v0.8 addendum: what the publisher is told
 
-**Status:** a proposal, RULED ON by David on 2026-12-30: no acknowledgement reaches a publisher (see "RULED"). Item 1 and `lastAck` are withdrawn. NO code follows until David has said whether the three methods may be added.
+**Status:** a proposal, RULED ON by David on 2026-12-30: no acknowledgement reaches a publisher (see "RULED"). Item 1 and `lastAck` are withdrawn. CLOSED by David the same day: no new functions (see "DECIDED"). Nothing of this note is built.
 **Adds to:** v0.7. Nothing in v0.7 changes.
 **Condition it serves:** Aster 1727fd7d and 3f7cdfea: "Silent expiry is not acceptable for activation. No indefinite queue required. At exhaustion give a visible unconfirmed outcome and a way to check or resume that same request."
 
@@ -144,6 +144,21 @@ Aster's other conditions stand: an expected `opId` on status and resume, concurr
 **Tests changed.** Tests 1 to 4 lose `lastAck`. Test 5 becomes: the refresh landed, the publisher is NOT subscribed: `unconfirmed`; it subscribes, sees its `opId`, `confirmed`; one refresh at the root. Test 9 is deleted. Test 12 becomes: a resume of a refresh that landed is a duplicate at the root, delivers nothing and moves no stamp; the record is confirmed only if the publisher reads. New test 14: across the whole scene no frame addressed to the publisher's node leaves any other node on the write path.
 
 **Not traced, and said so.** The kernel has had a hop-to-hop ingest ack since 4.62.2: a node that FORWARDS a write stamps its own id as `ackTo`, and the root's ack goes to that forwarder. The code says "never to the origin publisher". I have not traced whether a publisher that is itself the first routing hop of its own publish puts its own id there. That is existing, released behaviour and not part of this proposal. It should be read against David's rule on its own.
+
+## DECIDED, 2026-12-30: no new functions
+
+David: "No need for these new functions. Keep the API simple."
+
+`refreshStatus`, `resumeRefresh` and the `onRefresh` option are NOT added. This proposal is closed. Nothing of it is built.
+
+What a publisher has, and all it has:
+
+- `pub(..., { refresh: true })` returns the message id, as before.
+- The kernel re-sends the pair while it is pending: at most six re-sends, at most 30 seconds.
+- A publisher that READS the topic sees its own row come down. That is its confirmation, and it is the application's to notice.
+- A publisher that wants the hold renewed and saw nothing calls `pub(..., { refresh: true })` again. That is a new request, and where the first one did land it is a second refresh. The Guide has to say so.
+
+Aster's condition (1727fd7d) asked for a visible unconfirmed outcome and a way to resume the same request. Under this decision there is neither in the API. Whether the switch may ever be turned on without them is the reviewers' question to put back to David; it is not answered here.
 
 ## Questions
 
