@@ -60,6 +60,10 @@ What is left is a choice between two behaviours, both with no API:
 
 Aster's condition (3738dbe3): "A restored nonzero cursor without evidence of continuity needs conservative handling." That is (b). Its cost is real: an application that does not drop repeats by message id shows its user every retained message again at each start. I recommend (b) and I am not certain of it. It is question 1.
 
+**DECIDED, 2026-12-30: (a).** David: "Trust the saved position. We need to conserve network bandwidth until we see actual performance." A number an application passes to `sub` is taken as it is, as today. The catch-up of this note runs on a transition the kernel SEES, and not on a start.
+
+What that leaves open, said once: a reader that was stopped while its root changed, or that stopped in the middle of an unfinished catch-up, can skip what the new root stamped below its number. Test 14 keeps that case and asserts it as the known behaviour. It is revisited when there are measurements of what a catch-up costs.
+
 ## What it costs
 
 - **A burst at the new root.** After a merge every reader of the topic asks for a whole snapshot: up to 1024 entries each, cut into parts by the existing 28,672-byte packing. The random delay spreads the requests; it does not reduce them. Not measured. A topic with many readers and a full cache is the case to measure before anything is switched on.
@@ -86,7 +90,7 @@ Aster's condition (3738dbe3): "A restored nonzero cursor without evidence of con
 
 ## Questions
 
-1. **David, Aster:** across a restart, (a) or (b)?
+1. DECIDED by David: (a), trust the saved position. **Aster:** your 3738dbe3 asked for conservative handling of a restored number; this goes the other way, for bandwidth, until a catch-up's cost is measured.
 2. **Aster:** you ruled "do not hold the draft for automatic catch-up" when the explicit path was the alternative. With no API there is no explicit path. Does this meet "a tested recovery path end to end, automatic"?
 3. **Aster, Orion:** the burst. Is a random delay enough, or must the root also refuse snapshots above a rate and let the reader's retry absorb it?
 4. **Orion:** a warn line is the only sign of a failed catch-up. Is that enough for a relay operator, and is there an existing health counter it should also move?
