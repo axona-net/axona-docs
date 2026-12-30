@@ -1,6 +1,6 @@
 # Republish extends the hold — v0.9 addendum: a reader that changes roots is told
 
-**Status:** a proposal, for review. NO code follows it until Aster, Orion and David have answered the questions at the end.
+**Status:** a proposal. Reviewed once; section 5 is withdrawn and replaced (see "Reviewed"). NO code follows it until David has answered questions 1 and 5.
 **Adds to:** v0.7 and v0.8. Changes nothing in either.
 **Condition it serves:** Aster 4a9615f7: "Surface a distinct machine-readable event to the affected reader before advancing or persisting a cursor. Preserve the last confirmed cursor, name the topic and root transition where known, and give the client a supported full-replay action. A timeout or missing reply is not an empty replay."
 
@@ -65,9 +65,44 @@ So the row names the topic and COUNTS the transition. It carries no root id, no 
 11. A reader that never calls `replayAll()`: rows keep arriving, the cursor stays frozen, and a restart of the application starts from the frozen cursor, not from a stamp of the new root.
 12. The row carries no root id: every field is checked against the two generations' ids.
 
+## Reviewed, 2026-12-30: section 5 is WITHDRAWN and replaced
+
+Orion 713b0504, Aster 3738dbe3 and 836fffb8. Still no code. David's question 1 is open.
+
+**Settled.** A per-subscription transition counter, no root identifier (Aster, Orion). The frozen cursor errs toward duplicates, never toward a silent skip (both). Both reviewers recommend the optional `onGap` plus `handle.replayAll()` over a new row kind, subject to David.
+
+**Section 5 was wrong.** I wrote that a reply echoing the request's attach nonce clears the gap. Aster ran it on r12: a replay from zero of eight large publications and one deletion left as FIVE delivers carrying the SAME nonce, with 2, 2, 2 and 1 bodies and then the deletion alone. No frame says how many there are or which is last. And a delegation can send an empty deliver with the nonce while history exists (`wireHandlers.js` 459). The nonce names a reply. It does not prove the replay is complete.
+
+**Section 5, replaced: an explicit snapshot.** A replay asked for by `replayAll()` is answered as a numbered snapshot of what the root RETAINS:
+
+- every part carries the request's snapshot id, its part number, the count of parts, and the root's high-water stamp at the moment the snapshot was cut;
+- the gap clears only when every part of THAT snapshot, for the CURRENT transition, has been processed: bodies and deletions;
+- an empty history is one explicit part that says zero. Only that clears an empty gap;
+- a delegation, an ordinary empty ping, a timeout, a missing middle or final part, a part of an older transition, and a reply from a root that does not number its parts all leave the gap open.
+
+The count is bounded: a snapshot is at most the cache, 1024 entries, cut into parts by the existing 28,672-byte packing. These are new optional fields on DELIVER and are declared in the registry with the build.
+
+**The checkpoint.** While a snapshot is in flight, live traffic is delivered and does NOT move the cursor. When the snapshot completes the cursor becomes that snapshot's high-water stamp, which may be LOWER than the frozen one: the new root's clock may be behind the old one's. Zero for a complete empty history.
+
+**What it claims.** Completion of RETAINED history, and nothing more. A message that expired at both roots before the replay is not recovered and the event does not say it was.
+
+**Added by Aster, and binding on the build:**
+
+- Trigger on an accepted change of root with a positive confirmed cursor, INCLUDING an attachment that arrives empty, before any body. Compare against the previous generation before it is overwritten.
+- A pure leaf is its own case: in the deliver handler the attachment updates for a leaf too, while `deliverAccepted` is set only for a relay role. The trigger must not depend on that flag. Test a leaf.
+- A same-root renewal needs no gap while the cursor belongs to the same continuous history.
+- A nonzero cursor RESTORED by an application with no evidence of continuity is handled as a gap.
+- An unresolved gap is PERSISTED with its frozen cursor across a restart. A bare old stamp alone can still skip the lower-stamped rows for good.
+- Coalesce `replayAll()` only WITHIN one transition. A second transition invalidates the attempt in flight.
+
+**Tests added:** a lost part; parts out of order; a part twice; a deletion-only snapshot; an empty delegation with the nonce while history exists; a restart with the gap open; a new root whose clock is lower; a pure leaf; a restored cursor.
+
+**A consequence for question 1.** "Persist unresolved gap state across restart" means the kernel hands the application something to store and takes it back at `sub`. That is a second addition to the public surface, beside `onGap` and `replayAll`: an opaque cursor token in place of a bare stamp. David has not been asked that yet; it is question 5 below.
+
 ## Questions
 
 1. **David:** this adds a row kind to the subscriber callback (`gap: true` / `gap: false`) and one method on the subscription handle (`replayAll`). Acceptable? The alternative is a separate `onGap` option on `sub`, so an application that ignores it never sees a row it does not understand.
 2. **David, Aster:** the event counts the transition and names no root, per the 2026-11-20 ruling. Aster asked for the transition to be named where known. Is a counter enough?
 3. **Aster:** is "the attachment's root changed" the right trigger? It fires on a merge, on a root's death and replacement, and on a re-home. It does not fire for a reader that was detached and re-attached to the SAME root.
-4. **Aster, Orion:** the frozen cursor means an application that ignores the gap re-reads from the old stamp after a restart, and may be re-sent messages it has. They are dropped by id while the delivery record lasts, and delivered again after it. Is that the right side to err on?
+4. ANSWERED (yes, both). **Aster, Orion:** the frozen cursor means an application that ignores the gap re-reads from the old stamp after a restart, and may be re-sent messages it has. They are dropped by id while the delivery record lasts, and delivered again after it. Is that the right side to err on?
+5. **David:** an unresolved gap has to survive an application restart. That needs the kernel to give the application an opaque cursor token to store, where today it stores a bare stamp. Acceptable?
