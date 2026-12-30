@@ -1,6 +1,6 @@
 # Republish extends the hold — v0.10: a reader that changes roots catches up by itself
 
-**Status:** a proposal, for review. No code.
+**Status:** reviewed by Orion and Aster (see "Reviewed"); the restart case decided by David. Code follows on a review branch; the switch for refresh stays off.
 **Supersedes:** v0.9, whole. v0.9 told the application about the gap and gave it a method to repair it.
 **Decision it serves:** David, 2026-12-30: "Keep the API simple." Asked whether that covers the reader-gap additions of v0.9: yes.
 **Condition it serves:** Aster 4a9615f7: "For activation require a tested recovery path end to end, automatic or explicit." v0.9 was the explicit path. This is the automatic one.
@@ -45,7 +45,15 @@ A delegation, an ordinary empty ping, a timeout, a missing middle or final part,
 
 After the last attempt the number stays frozen. The reader keeps receiving live messages. The kernel writes one warn line naming the topic, the count of attempts and the last reason.
 
-The frozen number is the safe failure. The next subscribe asks from the old stamp. On the new root's clock that may bring messages the application already has, and they are dropped by id while the kernel's record of them lasts. It never skips one.
+CORRECTED (Aster 9b66ab2e). This paragraph used to end "It never skips one." That was wrong. A frozen number stops the reader from moving PAST what it has not seen. It does not fetch it. If the old stamp is 100 and the new root holds a message at 80, asking again from 100 still misses 80, every time.
+
+So a failed catch-up is not finished, it is INCOMPLETE, and the kernel keeps that fact:
+
+- An internal flag per topic, set at the transition and cleared only by a complete snapshot. It is not visible to the application.
+- The flag survives a re-attachment to the SAME root. Without it the next attachment would look like an ordinary renewal and nothing would ever ask again.
+- While it is set, each attachment starts the snapshot request again, after the same kind of delay, with the same bound on attempts per attachment.
+
+What is true while the flag is set: live messages are delivered; messages the new root stamped below the frozen number stay missing; nothing says so to the application.
 
 ## Across a restart
 
@@ -66,6 +74,7 @@ What that leaves open, said once: a reader that was stopped while its root chang
 
 ## What it costs
 
+- **A budget at the root** (Orion da87926a, Aster 9b66ab2e). The delay at the reader is not enough: independent draws can land together. A root serves a bounded number of snapshots at once, under a bounded number of bytes in flight. A request over the budget is not answered; the reader's own retry brings it back. Both bounds are to be chosen with the build and measured, not guessed here.
 - **A burst at the new root.** After a merge every reader of the topic asks for a whole snapshot: up to 1024 entries each, cut into parts by the existing 28,672-byte packing. The random delay spreads the requests; it does not reduce them. Not measured. A topic with many readers and a full cache is the case to measure before anything is switched on.
 - **New optional fields on the deliver frame** (snapshot id, part, count, high water). Declared in the registry with the build.
 - **Old roots.** A root that does not number its parts completes nothing, so a reader under an old root stays frozen and logs. That is safe and it is noise until the fleet is updated.
@@ -84,9 +93,22 @@ What that leaves open, said once: a reader that was stopped while its root chang
 10. Every attempt fails: the number is frozen, live messages still arrive, one warn line.
 11. A pure reader, no relay role: all of the above.
 12. An epoch change under one root: no catch-up.
-13. Two hundred readers of one merged topic: their requests are spread across the delay window, none in the same tick as another by construction of the draw.
+13. Two hundred readers of one merged topic, with the draws FORCED to collide: the root's work in flight stays under its budget, no reader is starved (each completes within a stated number of retries), and every reader completes.
 14. A restart with a stored number, under (a) and under (b): what is skipped, what is repeated.
+16. A catch-up that exhausted its attempts, then a re-attachment to the SAME root: the internal flag is still set, the snapshot is asked for again, and the message at 80 under a frozen 100 arrives.
+17. A live deletion overtakes an older snapshot part: the deletion arrives first, the part carrying the deleted body arrives after. The body is not delivered and does not come back.
+18. Counters: each started, completed and failed catch-up moves its counter once.
 15. Across every scene: the application's callback sees only message rows and deletion rows. No new row shape.
+
+## Reviewed, 2026-12-30
+
+Orion da87926a and Aster 9b66ab2e. Aster: "a viable automatic path pending tests." No API additions requested by either.
+
+Taken into the text above: the correction to "never skips" and the internal incomplete flag; the root's budget beside the reader's delay; tests 13 (rewritten), 16, 17 and 18.
+
+**Counters, not an API.** Both reviewers ask that a failed catch-up be machine-readable. The node's existing health output gains three numbers for catch-up: started, completed, failed. They are read-only diagnostics beside the ones already there. No method, option or row is added. David's "keep the API simple" was said of functions an application calls; if he reads a health field as part of that, the warn line stands alone.
+
+**Where a reviewer and the decision differ.** Aster recommends (b) for a restored stamp. David decided (a), for bandwidth, until a catch-up's cost is measured. (a) is what gets built. Aster's position is recorded here so that the measurement, when it exists, is read against it.
 
 ## Questions
 
