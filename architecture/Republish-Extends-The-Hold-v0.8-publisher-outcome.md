@@ -1,6 +1,6 @@
 # Republish extends the hold — v0.8 addendum: what the publisher is told
 
-**Status:** a proposal, for review. NO code follows it until Aster, Orion and David have answered the three questions at the end.
+**Status:** a proposal. Aster and Orion have answered (see "Reviewed"). NO code follows it until David has answered question 1.
 **Adds to:** v0.7. Nothing in v0.7 changes.
 **Condition it serves:** Aster 1727fd7d and 3f7cdfea: "Silent expiry is not acceptable for activation. No indefinite queue required. At exhaustion give a visible unconfirmed outcome and a way to check or resume that same request."
 
@@ -83,6 +83,32 @@ It does not mean refused. The root may have taken it and the confirmation was lo
 9. An ack from a root that sends neither new field: the record's `lastAck` stays null and nothing else changes.
 10. The switch off: no record, no callback, `refreshStatus` null.
 11. The 257th record drops the oldest; a record is gone 10 minutes after it ended.
+
+## Reviewed, 2026-12-30
+
+Aster c31b4b3c and Orion d31fd762 answered questions 2 and 3. Question 1 is David's and is open. Still no code.
+
+Settled:
+
+- **Resume is the exact retained pair**: same envelope, same request, same `opId`, same times. One bounded window per explicit resume. A new `pub(..., { refresh: true })` asks again, on purpose.
+- **The ack fields ride the SIGNED ingest ack only**, covered by its verified proof and matched to the operation. On an unsigned or old path `lastAck` stays null.
+
+Added by Aster, and binding on the build:
+
+- A duplicate at a root that already took the request triggers no second delivery. **A resume PROBES for the exact pair first**: no second fan-out, no extension. With no evidence either way the record stays `unconfirmed`.
+- The disposition tells **already-held-same** from **held-later**. So `refresh` is one of four: `taken`, `deferred`, `held-same`, `held-later`.
+- `refreshStatus` and `resumeRefresh` take an **expected `opId`**. A delayed button press cannot restart a newer refresh of the same message.
+- Concurrent resumes of one record **coalesce** into one window.
+- The records are bounded by **bytes** as well as count, and a `pending` record is **never evicted**.
+- `onRefresh` is called **once per window**: once when the first window ends, once more for each resume.
+- To be checked in the code, not assumed: that the flight owner hands the signed ack's fields back to the publisher's record.
+
+Two more tests:
+
+12. The confirmation was lost and the pair is still held at the root: a resume probes, reads `held-same`, ends `confirmed`; the root delivers nothing and its stamp does not move.
+13. A stale resume: a second refresh was made since; `resumeRefresh` with the first `opId` is refused and the second is untouched.
+
+Orion's note on r11, recorded here because it bounds a claim: when a whole-batch install is rolled back, an unrelated entry that the first push evicted under the cache caps stays evicted. That is legal under the caps. "Puts back the cache" means the batch's own entries.
 
 ## Questions
 
