@@ -1,6 +1,6 @@
 # Republish extends the hold — v0.9 addendum: a reader that changes roots is told
 
-**Status:** a proposal. Reviewed once; section 5 is withdrawn and replaced (see "Reviewed"). NO code follows it until David has answered questions 1 and 5.
+**Status:** SUPERSEDED by v0.10 (Republish-Extends-The-Hold-v0.10-reader-catch-up.md). David, 2026-12-30: "Keep the API simple." The gap row, `onGap`, `replayAll` and the cursor token of this note are withdrawn. Its numbered-snapshot completion rule is carried into v0.10.
 **Adds to:** v0.7 and v0.8. Changes nothing in either.
 **Condition it serves:** Aster 4a9615f7: "Surface a distinct machine-readable event to the affected reader before advancing or persisting a cursor. Preserve the last confirmed cursor, name the topic and root transition where known, and give the client a supported full-replay action. A timeout or missing reply is not an empty replay."
 
